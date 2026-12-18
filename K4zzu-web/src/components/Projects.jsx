@@ -8,15 +8,15 @@ import { useMotion } from '../hooks/useMotion.js';
 import { PROJECTS } from '../data/content.js';
 import './Projects.css';
 
-// Órbitas de cada proyecto (radio relativo y ángulo inicial) y tamaño relativo del planeta
-const ORBITS = [
-  { k: 0.58, a: 0.6 },
-  { k: 0.72, a: 2.1708 },
-  { k: 0.86, a: 3.7416 },
-  { k: 1, a: 5.3124 },
-];
-const PLANET_R = [0.075, 0.12, 0.07, 0.07];
-const FOCUS_SCALE = [1, 1, 0.55, 0.85];
+// Un astro por proyecto, en el mismo orden que PROJECTS (y que `kind` en renderers/system.js):
+// tamaño relativo en órbita y al enfocarlo. Al añadir un proyecto hay que añadir aquí su astro.
+const PLANET_R = [0.075, 0.12, 0.07, 0.07, 0.09];
+const FOCUS_SCALE = [1, 1, 0.55, 0.85, 0.95];
+// Órbitas repartidas por igual: radios de 0.56 a 1 y ángulos iniciales equidistantes
+const ORBITS = PROJECTS.map((_, i) => ({
+  k: 0.56 + (0.44 * i) / (PROJECTS.length - 1),
+  a: 0.6 + (i * 2 * Math.PI) / PROJECTS.length,
+}));
 // Por debajo de este ancho (px) el canvas se limita a la zona del sistema, con este alto mínimo
 const NARROW = 760;
 const NARROW_CANVAS_H = 600;

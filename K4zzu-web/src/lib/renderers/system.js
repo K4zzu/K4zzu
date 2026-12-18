@@ -54,11 +54,13 @@ export function createSystemRenderer(cv, opts) {
   const SAT = [[92, 74, 42], [150, 122, 72], [202, 172, 112], [234, 212, 162], [252, 242, 216]];
   const ICE = [[70, 70, 78], [122, 122, 130], [176, 176, 184], [222, 222, 226], [250, 250, 248]];
   const CASS = [[62, 30, 22], [112, 58, 38], [152, 86, 58], [188, 120, 86], [218, 160, 124]];
-  const BASE = [MOON, JUP, SAT, ICE];
+  const NEP = [[22, 40, 112], [36, 78, 178], [62, 126, 226], [122, 182, 246], [222, 240, 255]];
+  const BASE = [MOON, JUP, SAT, ICE, NEP];
   let frame = 0, lastF = -9, lastBurst, PH = 0, PAL = COOL;
   // one real body per project, same shader small (in orbit) and large (focused):
   // 0 the Moon (near side: maria, Tycho and its rays, Copernicus) · 1 Jupiter (belts, zones, Great Red Spot)
   // 2 Saturn (C, B and A rings, Cassini division, Encke gap) · 3 Iapetus (two-tone moon: dark reddish Cassini Regio, bright ice, equatorial ridge)
+  // 4 Neptune (deep blue, faint bands, Great Dark Spot with its bright companion cloud, white cirrus streaks)
   const MARIA = [[-0.3, -0.45, 0.28, 0.22], [0.15, -0.42, 0.17, 0.16], [0.33, -0.12, 0.22, 0.17], [0.68, -0.35, 0.12, 0.1], [0.6, 0.12, 0.13, 0.18], [0.38, 0.28, 0.09, 0.09], [-0.6, 0, 0.25, 0.45], [-0.18, 0.35, 0.16, 0.13], [-0.48, 0.42, 0.09, 0.08], [0, -0.74, 0.36, 0.06]];
   const g2 = (v, c, w) => { const q = (v - c) / w; return exp(-q * q); };
   const shade = (kind, dx, dy, R, Lx, Ly, Lz, t) => {
@@ -102,6 +104,15 @@ export function createSystemRenderer(cv, opts) {
           PAL = ICE; pat = 0.92 + 0.08 * sin(lon * 19 - py * 15);
           const cq = (lon % 6.283 + 6.283) % 6.283, ex = (cq - 3.6) * cl / 0.22, ey = (py - 0.35) / 0.22; if (ex * ex + ey * ey < 1) pat *= 0.8;
         }
+      } else if (kind === 4) {
+        // Neptune: smooth blue globe; the Great Dark Spot sits south of the equator with a white cloud along its lower edge
+        PAL = NEP; const lat = ny * 0.9 + nx * 0.44, lon = atan2(nx * 0.9 - ny * 0.44, z);
+        PH = lon * 3 - t * 0.35 * (1 + 0.4 * sin(lat * 6));
+        pat = 0.74 + 0.07 * sin(lat * 12 + 0.5 * sin(lon * 2 - t * 0.2)) + 0.04 * sin(lat * 27) - 0.2 * ss(0.65, 1, abs(lat));
+        const gx = (lon + 0.25) / 0.36, gy = (lat - 0.28) / 0.15, gq = gx * gx + gy * gy;
+        if (gq < 1.4) pat *= 0.45 + 0.55 * ss(0.5, 1.4, gq);
+        pat += 0.6 * g2(lat, 0.48, 0.035) * g2(lon, -0.2, 0.3);
+        pat += 0.45 * g2(lat, -0.36 + 0.05 * sin(lon * 4), 0.03) * max(0, sin(lon * 3 + t * 0.25));
       }
       h = min(1, lit * pat + rim);
     }

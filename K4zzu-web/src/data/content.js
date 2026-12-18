@@ -48,6 +48,16 @@ export const PROJECTS = [
     desc: 'A Pokédex that registers Pokémon by scanning NFC tags straight from the browser, with data from PokeAPI, search, pagination and progress saved on the device.',
     stack: ['React', 'Vite', 'Tailwind CSS', 'Web NFC', 'PokeAPI'],
   },
+  {
+    id: 'qrmaker',
+    name: 'Qr-Maker',
+    astro: 'Neptune',
+    sub: 'Scannable QR codes turned into art',
+    live: 'https://k4zzu.github.io/Qr-Maker/',
+    repo: 'https://github.com/K4zzu/Qr-Maker',
+    desc: 'Draws a scannable QR code as dots over your own image, in shapes like a card, stamp, ticket or polaroid, and exports it as PNG. Everything runs in the browser: the image is never uploaded, and each change is test-read to check the code still scans.',
+    stack: ['React 19', 'Vite', 'Canvas', 'jsQR', 'Vitest'],
+  },
 ];
 
 // Enlaces sociales: [comando de terminal] -> url, texto, índice del cuerpo en órbita

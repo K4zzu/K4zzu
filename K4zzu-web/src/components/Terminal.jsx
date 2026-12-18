@@ -80,7 +80,7 @@ const Terminal = forwardRef(function Terminal({ onFlash, onSelectProject, onCopy
         openTab(p.live || p.repo);
         print(input, [`opening ${p.name} ↗`]);
       } else {
-        print(input, ['usage: open moonsite | rinnegan | nutripae | pokedex']);
+        print(input, ['usage: open moonsite | rinnegan | nutripae | pokedex | qrmaker']);
       }
       return;
     }
