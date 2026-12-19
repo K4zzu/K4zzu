@@ -2,7 +2,7 @@ export function createBlackHoleRenderer(cv, opts) {
     const W = opts().width || 1080, H = opts().height || 960, CW = 7, CH = 11, COLS = Math.floor((W - 2) / 7), ROWS = Math.floor((H - 2) / 11), OX = 1, OY = 1, N = COLS * ROWS;
     const FPS = 30, LOOP = 20, FRAMES = FPS * LOOP;
     const R0 = 0.11, RIN = 1.55 * R0, ROUT = 5.4 * R0, TF = 7.8, TAU = Math.PI * 2;
-    const TILT = 17 * Math.PI / 180, CA = Math.cos(TILT), SA = Math.sin(TILT);
+    const TILT = 17 * Math.PI / 180;
     const { sin, cos, exp, sqrt, atan2, log, pow, abs, floor, min, max } = Math;
     const ss = (a, b, x) => { x = (x - a) / (b - a); x = x < 0 ? 0 : x > 1 ? 1 : x; return x * x * (3 - 2 * x); };
     const hash = (i, s) => { const v = sin(i * 12.9898 + s * 78.233) * 43758.5453; return v - floor(v); };
@@ -93,7 +93,11 @@ export function createBlackHoleRenderer(cv, opts) {
     const render = () => {
       const t = frame / FPS, trail = opts().trail ?? 0.4;
       for (let i = 0; i < D.length; i += 4) { D[i] *= trail; D[i + 1] *= trail; D[i + 2] *= trail; }
-      const dt = t - TF, cam = dt > 0 ? ss(0, 2.6, dt) : 0, zoom = 1 + 0.28 * cam, INC = 0.12 + 0.09 * cam;
+      const dt = t - TF, cam = dt > 0 ? ss(0, 2.6, dt) : 0, zoom = 1 + 0.28 * cam;
+      // view.tilt / view.inc (optional) let the viewer orbit: roll of the disc on screen and how face-on it is seen
+      const orb = opts().view || {}, CA = cos(TILT + (orb.tilt || 0)), SA = sin(TILT + (orb.tilt || 0));
+      const shown = 1 - (orb.dim || 0); // view.dim (0..1) fades the whole object out
+      const INC = min(0.95, max(0.04, 0.12 + 0.09 * cam + (orb.inc || 0)));
       const pRing = ss(0.3, 2.5, t) * TAU, gHalo = ss(2.2, 4, t), open = ss(5, 7.8, t), lensOpen = ss(5, 6.6, t);
       const dustAmp = ss(4, 5.5, t), sparkAmp = ss(TF, TF + 0.8, t), fade = 1, starIn = min(1, t / 0.6);
       const nameIn = ss(8.6, 11.2, t);
@@ -182,7 +186,7 @@ export function createBlackHoleRenderer(cv, opts) {
           h = 1 - (1 - h) * (1 - ht);
         }
         h *= 1 + 1.8 * flash; if (!shadow) h += flash * 0.14 * exp(-r * 3.5);
-        h *= fade; if (h > 1) h = 1;
+        h *= fade * shown; if (h > 1) h = 1;
         if (h >= 0.07) {
           let gi;
           if (isRing && ring >= halo && ring >= disc && ring >= lens && ring >= sp) {
@@ -206,7 +210,7 @@ export function createBlackHoleRenderer(cv, opts) {
             paint(i, G(k === 0 ? '.' : k === 1 ? '*' : '+'), 220 * L, 228 * L, 255 * L); count++;
           } else if (dustAmp > 0 && r > R0 * 1.05) {
             const q = yr / 0.045, pr = 0.09 * dustAmp * exp(-q * q) * (1 - ss(0.45, 0.8, abs(xr)));
-            if (HD[i] < pr) { const L = 0.85 * fade; paint(i, G(HC[i] & 1 ? ',' : ':'), 130 * L, 72 * L, 48 * L); count++; }
+            if (HD[i] < pr * shown) { const L = 0.85 * fade; paint(i, G(HC[i] & 1 ? ',' : ':'), 130 * L, 72 * L, 48 * L); count++; }
           }
         }
       }

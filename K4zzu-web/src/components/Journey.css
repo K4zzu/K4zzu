@@ -1,7 +1,7 @@
 /* Pista de scroll: un tramo (--leg) entre parada y parada, más una pantalla para la última */
 .journey {
-  --leg: 120vh;
-  --leg: 120svh;
+  --leg: 160vh;
+  --leg: 160svh;
   position: relative;
   block-size: calc(var(--leg) * (var(--stops) - 1) + 100vh);
   block-size: calc(var(--leg) * (var(--stops) - 1) + 100lvh);
@@ -57,4 +57,8 @@
   a {
     text-decoration: none;
   }
+}
+
+.stage__canvas {
+  user-select: none;
 }

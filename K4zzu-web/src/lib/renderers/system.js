@@ -195,7 +195,7 @@ export function createSystemRenderer(cv, opts) {
         const fr = k === solo ? front : 0, Lx = lx / ll * 0.89 * (1 - fr) - 0.56 * fr, Ly = ly / ll * 0.89 * (1 - fr) - 0.48 * fr, Lz = 0.45 + 0.225 * fr;
         const hb = shade(k, dx, dy, br, Lx, Ly, Lz, t) * (k === sel ? 1.2 : 0.95) * (k === solo ? 1 : rest);
         if (hb > 0.02) { h = min(1, hb); pal = PAL; ph = PH; }
-        else if (k === sel) {
+        else if (k === sel && sy.ring !== false) {
           const q = (sqrt(d2) - br * (k === 2 ? 2.4 : 1.6)) / (br * 0.28), hr = 0.5 * exp(-q * q) * (0.7 + 0.3 * sin(t * 3));
           if (hr > h) { h = hr; pal = COOL; ph = atan2(dy, dx) + t; }
         }

@@ -116,3 +116,19 @@
     color: var(--green);
   }
 }
+
+/* Pista para quien usa ratón: el agujero negro se puede orbitar arrastrando */
+.hero__hint {
+  display: none;
+  position: absolute;
+  inset-block-end: 22px;
+  inset-inline-end: 24px;
+  margin: 0;
+  font-size: 0.8125rem;
+  color: var(--muted);
+  opacity: 0.75;
+
+  @media (hover: hover) and (pointer: fine) {
+    display: block;
+  }
+}

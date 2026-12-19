@@ -58,6 +58,11 @@ export function frameGate(fps = 30) {
 /** Interpolación suave tipo smoothstep entre 0 y 1. */
 export const smooth = (k) => k * k * (3 - 2 * k);
 
+export const lerp = (a, b, k) => a + (b - a) * k;
+
+/** Arranque y frenada suaves, más marcados que `smooth`. */
+export const easeInOutCubic = (k) => (k < 0.5 ? 4 * k * k * k : 1 - (-2 * k + 2) ** 3 / 2);
+
 export const clamp01 = (x) => (x < 0 ? 0 : x > 1 ? 1 : x);
 
 /** smoothstep: 0 antes de `a`, 1 después de `b`, transición suave entre ambos. */

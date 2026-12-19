@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createSystemRenderer } from '../lib/renderers/system.js';
 import { createSceneLayer } from '../lib/sceneLayer.js';
-import { clamp01, ramp, smooth } from '../lib/scene.js';
+import { clamp01, easeInOutCubic, lerp, ramp, smooth } from '../lib/scene.js';
 import { useJourney, useJourneyScene } from '../hooks/useJourney.js';
 import { PROJECTS } from '../data/content.js';
 import './Projects.css';
@@ -17,11 +17,14 @@ const ORBITS = PROJECTS.map((_, i) => ({
 }));
 // Por debajo de este ancho (px) el panel va debajo del astro en vez de a su lado
 const NARROW = 760;
-// Al llegar desde el agujero negro, el sistema aparece ampliado y se encoge hasta su tamaño
-const ARRIVE_ZOOM = 2.8;
-// Tiempos (s) con los que la cámara alcanza su destino al acercarse o alejarse de un astro
-const PAN_LAG = 0.2;
-const ZOOM_LAG = 0.32;
+// Viaje desde el agujero negro: a mitad de camino el sistema se ve de lejos (a este tamaño y
+// desplazado esta fracción del ancho/alto de la pantalla); después la cámara se acerca a él.
+const FAR_ZOOM = 0.32;
+const FAR_OFFSET = { x: -0.1, y: 0.07 };
+const APPROACH_FROM = 0.45;
+// Duración (ms) del vuelo de la cámara hasta un astro, y de un astro a otro
+const FLY_MS = 1150;
+const HOP_MS = 950;
 const pad = (i) => String(i + 1).padStart(2, '0');
 
 /**
@@ -47,15 +50,15 @@ export default function Projects({ selected, onSelect }) {
       orbits: ORBITS.map((o) => ({ ...o, px: 0, py: 0, pr: 0 })),
       // Lo que lee el renderer: centro y tamaño de la estrella, órbitas, astros y la cámara (view)
       sys: {
-        x: 0, y: 0, sr: 0.08, tilt: -0.21, orbits: [], bodies: [], sel: -1,
+        x: 0, y: 0, sr: 0.08, tilt: -0.21, orbits: [], bodies: [], sel: -1, ring: false,
         view: { z: 1, wx: 0, wy: 0, sx: 0, sy: 0, amp: 0, solo: -1, dim: 0, front: 0 },
       },
       focusOn: false,
       focusIdx: 0,
       hover: -1,
-      // Cámara en px del escenario: el punto (wx, wy) del sistema se dibuja en (sx, sy), ampliado e^lz
+      // Cámara: el ancla (-1 = centro del sistema, o el índice de un astro) se dibuja en el punto
+      // (sx, sy) del escenario, ampliada e^lz. `near` va de 0 (vista del sistema) a 1 (sobre el astro).
       cam: null,
-      // Cuánto se ha acercado la cámara (0 = vista del sistema, 1 = sobre el astro)
       near: 0,
     };
   }
@@ -122,7 +125,7 @@ export default function Projects({ selected, onSelect }) {
       // Con un astro en primer plano, un scroll corto sólo devuelve a la vista del sistema
       if (s.focusOn) shared.holdUntil = now + 1500;
       if (p < 0.02) {
-        shared.focus = null;
+        shared.near = 0;
         return 0;
       }
 
@@ -168,42 +171,61 @@ export default function Projects({ selected, onSelect }) {
         sy.bodies[i] = { x: toSceneX(o.px), y: toSceneY(o.py), r: o.pr / H };
       });
 
-      // Destino de la cámara: el astro elegido en su zona, o el sistema entero en la suya
+      // Cámara. Al cambiar de destino se re-expresa la posición actual respecto a la nueva ancla
+      // (así nada salta en pantalla) y se vuela con arranque y frenada suaves: el astro recorre
+      // una línea recta hasta su sitio mientras crece.
+      const anchorAt = (i) => (i < 0 ? { x: cx, y: cy } : { x: s.orbits[i].px, y: s.orbits[i].py });
+      const c = (s.cam ??= { anchor: -1, goal: -1, sx: cx, sy: cy, lz: 0, fly: null });
+      const want = s.focusOn ? s.focusIdx : -1;
+      if (want !== c.goal) {
+        const from = anchorAt(c.anchor);
+        const to = anchorAt(want);
+        const zNow = Math.exp(c.lz);
+        c.sx += (to.x - from.x) * zNow;
+        c.sy += (to.y - from.y) * zNow;
+        const hop = c.goal >= 0 && want >= 0;
+        c.fly = { t0: now, dur: animate ? (hop ? HOP_MS : FLY_MS) : 0, sx: c.sx, sy: c.sy, lz: c.lz, near: s.near };
+        c.anchor = c.goal = want;
+      }
       const target = s.orbits[s.focusIdx];
       const focusR = Math.max(56, Math.min(g.width, g.height) * (narrow ? 0.34 : 0.3)) * FOCUS_SCALE[s.focusIdx];
       const goal = s.focusOn
-        ? { wx: target.px, wy: target.py, sx: gx, sy: gy, lz: Math.log(focusR / target.pr) }
-        : { wx: cx, wy: cy, sx: cx, sy: cy, lz: 0 };
-      const c = (s.cam ??= { ...goal });
-      const kPan = animate ? 1 - Math.exp(-dt / PAN_LAG) : 1;
-      const kZoom = animate ? 1 - Math.exp(-dt / ZOOM_LAG) : 1;
-      c.wx += (goal.wx - c.wx) * kPan;
-      c.wy += (goal.wy - c.wy) * kPan;
-      c.sx += (goal.sx - c.sx) * kPan;
-      c.sy += (goal.sy - c.sy) * kPan;
-      c.lz += (goal.lz - c.lz) * kZoom;
-      s.near += ((s.focusOn ? 1 : 0) - s.near) * kZoom;
-      if (!s.focusOn && s.near < 0.002) {
-        s.near = 0;
-        Object.assign(c, goal);
+        ? { sx: gx, sy: gy, lz: Math.log(focusR / target.pr), near: 1 }
+        : { sx: cx, sy: cy, lz: 0, near: 0 };
+      if (c.fly) {
+        const k = c.fly.dur ? clamp01((now - c.fly.t0) / c.fly.dur) : 1;
+        const e = easeInOutCubic(k);
+        c.sx = lerp(c.fly.sx, goal.sx, e);
+        c.sy = lerp(c.fly.sy, goal.sy, e);
+        c.lz = lerp(c.fly.lz, goal.lz, e);
+        s.near = lerp(c.fly.near, goal.near, e);
+        if (k >= 1) c.fly = null;
+      } else {
+        c.sx = goal.sx;
+        c.sy = goal.sy;
+        c.lz = goal.lz;
+        s.near = goal.near;
       }
+      const anchor = anchorAt(c.anchor);
 
-      // Llegada desde la portada: ampliado → tamaño real, mientras los caracteres se materializan
-      const arriveZoom = ARRIVE_ZOOM ** (1 - smooth(clamp01((p - 0.15) / 0.85)));
-      const z = arriveZoom * Math.exp(c.lz);
+      // Viaje desde la portada: el sistema aparece pequeño y lejano, y luego la cámara se acerca
+      const approach = smooth(clamp01((p - APPROACH_FROM) / (1 - APPROACH_FROM)));
+      const z = FAR_ZOOM ** (1 - approach) * Math.exp(c.lz);
+      const sx = c.sx + FAR_OFFSET.x * b.width * (1 - approach);
+      const sy0 = c.sy + FAR_OFFSET.y * H * (1 - approach);
       const view = sy.view;
       view.z = z;
-      view.wx = toSceneX(c.wx);
-      view.wy = toSceneY(c.wy);
-      view.sx = toSceneX(c.sx);
-      view.sy = toSceneY(c.sy);
-      view.amp = ramp(0.3, 1, p);
-      // De cerca, el resto del sistema se atenúa para que destaque el astro elegido
+      view.wx = toSceneX(anchor.x);
+      view.wy = toSceneY(anchor.y);
+      view.sx = toSceneX(sx);
+      view.sy = toSceneY(sy0);
+      view.amp = ramp(0.1, 0.4, p);
+      // De cerca, el resto del sistema se atenúa y la luz gira hacia el frente del astro elegido
       view.solo = s.focusIdx;
       view.dim = 0.88 * s.near;
       view.front = s.near;
-      // El fondo (agujero negro) usa esto para desplazarse con la cámara
-      shared.focus = { z: Math.exp(c.lz), wx: view.wx, wy: view.wy, sx: view.sx, sy: view.sy };
+      // El fondo (agujero negro) se apaga mientras la cámara está sobre un astro
+      shared.near = s.near;
 
       // Botones de los astros, colocados sobre el canvas
       const arrived = ramp(0.85, 1, p);
@@ -212,8 +234,8 @@ export default function Projects({ selected, onSelect }) {
         const i = Number(el.dataset.i);
         const o = s.orbits[i];
         const d = Math.max(36, o.pr * 2.6) * z;
-        const px = (o.px - c.wx) * z + c.sx;
-        const py = (o.py - c.wy) * z + c.sy;
+        const px = (o.px - anchor.x) * z + sx;
+        const py = (o.py - anchor.y) * z + sy0;
         el.firstElementChild.style.inlineSize = el.firstElementChild.style.blockSize = `${d.toFixed(0)}px`;
         el.style.transform = `translate(${px.toFixed(1)}px, ${py.toFixed(1)}px) translate(-50%, ${(-d / 2).toFixed(1)}px)`;
         el.style.opacity = (arrived * overview).toFixed(2);

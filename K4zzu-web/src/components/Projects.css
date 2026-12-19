@@ -32,7 +32,7 @@
   .projects[data-focused] & {
     opacity: 1;
     pointer-events: auto;
-    transition-delay: 350ms, 0s, 0s;
+    transition-delay: 800ms, 0s, 0s;
   }
 
   &:hover,
@@ -144,7 +144,7 @@
     opacity: 1;
     visibility: visible;
     translate: 0 0;
-    transition: opacity 350ms 300ms, translate 350ms 300ms, visibility 0s;
+    transition: opacity 400ms 650ms, translate 400ms 650ms, visibility 0s;
   }
 }
 

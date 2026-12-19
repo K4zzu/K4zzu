@@ -7,7 +7,7 @@ import { pointer } from '../lib/pointer.js';
 import './Journey.css';
 
 // Fracción de un tramo que hay que recorrer para que, al soltar, la cámara siga hasta la otra parada
-const SETTLE_THRESHOLD = 0.08;
+const SETTLE_THRESHOLD = 0.05;
 // Lo mismo cuando una escena pide retener la cámara (shared.holdUntil): hace falta un gesto más decidido
 const HOLD_THRESHOLD = 0.3;
 // Tiempo (s) con el que la cámara alcanza a la posición del scroll: suaviza los saltos de la rueda
@@ -78,7 +78,7 @@ export default function Journey({ stops, links = [], children }) {
         st.lastStop = i;
         return;
       }
-      st.anim = { from, to, stop: i, t0: performance.now(), dur: 500 + 1000 * Math.min(1.5, dist) };
+      st.anim = { from, to, stop: i, t0: performance.now(), dur: 700 + 1500 * Math.min(1.5, dist) };
     };
 
     /** Al terminar un scroll: si quedó a medio tramo, completa el viaje. */
