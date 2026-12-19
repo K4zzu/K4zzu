@@ -1,16 +1,9 @@
+/* Capa del sistema de proyectos sobre el escenario */
 .projects {
-  position: relative;
-  min-block-size: 100vh;
-  min-block-size: 100svh;
   display: flex;
   flex-direction: column;
-  gap: 24px;
-  padding-block: 72px 48px;
-  overflow: hidden;
-  background: #000;
-  /* Fuera de pantalla el navegador omite su render y el bucle del canvas se pausa */
-  content-visibility: auto;
-  contain-intrinsic-size: auto none auto 100vh;
+  gap: 16px;
+  padding-block: 64px 28px;
 }
 
 .projects__overlay {
@@ -26,7 +19,7 @@
   position: absolute;
   inset: 0 auto auto 0;
   opacity: 0;
-  pointer-events: none;
+  min-block-size: 32px;
   padding: 5px 12px;
   border: 1px solid var(--line);
   border-radius: 999px;
@@ -34,7 +27,13 @@
   color: var(--purple);
   font-size: 0.8125rem;
   white-space: nowrap;
-  transition: opacity 200ms, color 200ms, border-color 200ms;
+  transition: opacity 300ms, color 200ms, border-color 200ms;
+
+  .projects[data-focused] & {
+    opacity: 1;
+    pointer-events: auto;
+    transition-delay: 350ms, 0s, 0s;
+  }
 
   &:hover,
   &:focus-visible {
@@ -54,6 +53,7 @@
   border: 0;
   background: transparent;
   color: var(--text);
+  pointer-events: auto;
 }
 
 .planet__hit {
@@ -78,7 +78,8 @@
     font-size: 0.75rem;
   }
 
-  .planet[data-selected] & {
+  .planet:hover &,
+  .planet:focus-visible & {
     border-color: var(--green-line);
     color: var(--green-hi);
   }
@@ -88,7 +89,6 @@
 .projects__body {
   position: relative;
   z-index: 3;
-  pointer-events: none;
 }
 
 .container {
@@ -102,29 +102,90 @@
   max-inline-size: 1680px;
 }
 
+/* Vista del sistema: ocupa todo el cuerpo. Al acercarse a un astro, éste queda en
+   .projects__focus (a la izquierda del panel; en móvil, encima). */
 .projects__body {
   flex: 1;
-  display: flex;
-  flex-wrap: wrap;
-  align-items: stretch;
+  min-block-size: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 400px);
   gap: 24px;
 }
 
 .projects__space {
-  flex: 1 1 460px;
-  min-block-size: 460px;
+  position: absolute;
+  inset: 0;
+}
 
-  /* En móvil el sistema cabe en menos alto (lo limita el ancho) */
-  @media (width < 760px) {
-    min-block-size: 330px;
-  }
+.projects__focus {
+  grid-column: 1;
 }
 
 .projects__panel-wrap {
-  flex: 0 1 400px;
+  grid-column: 2;
   min-inline-size: 0;
+  min-block-size: 0;
   display: flex;
   align-items: center;
+}
+
+.projects__panel {
+  max-block-size: 100%;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: var(--line-soft) transparent;
+  opacity: 0;
+  visibility: hidden;
+  translate: 24px 0;
+  transition: opacity 250ms, translate 250ms, visibility 0s 250ms;
+
+  .projects[data-focused] & {
+    opacity: 1;
+    visibility: visible;
+    translate: 0 0;
+    transition: opacity 350ms 300ms, translate 350ms 300ms, visibility 0s;
+  }
+}
+
+@media (width < 760px) {
+  .projects {
+    padding-block-end: 16px;
+  }
+
+  .projects__body {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(190px, 1fr) auto;
+    gap: 12px;
+  }
+
+  .projects__focus {
+    grid-row: 1;
+  }
+
+  .projects__panel-wrap {
+    grid-column: 1;
+    grid-row: 2;
+    align-items: end;
+  }
+
+  .projects__panel {
+    max-block-size: 54svh;
+    translate: 0 24px;
+
+    .panel__content {
+      gap: 8px;
+      padding: 12px 14px 14px;
+    }
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .projects__panel,
+  .projects[data-focused] .projects__panel {
+    translate: 0 0;
+    transition: opacity 200ms, visibility 0s;
+  }
 }
 
 /* Ventana estilo terminal (panel de proyecto y terminal de contacto) */
@@ -195,7 +256,6 @@
 }
 
 .panel__desc {
-  min-block-size: 8.2em;
   text-wrap: pretty;
   color: var(--text);
 }

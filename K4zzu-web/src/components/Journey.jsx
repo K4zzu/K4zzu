@@ -1,0 +1,294 @@
+import { useEffect, useLayoutEffect, useMemo, useRef } from 'react';
+import { JourneyContext } from '../hooks/useJourney.js';
+import { useAnimationLoop } from '../hooks/useAnimationLoop.js';
+import { useMotion } from '../hooks/useMotion.js';
+import { clamp01, frameGate, sceneSize } from '../lib/scene.js';
+import { pointer } from '../lib/pointer.js';
+import './Journey.css';
+
+// Fracción de un tramo que hay que recorrer para que, al soltar, la cámara siga hasta la otra parada
+const SETTLE_THRESHOLD = 0.08;
+// Lo mismo cuando una escena pide retener la cámara (shared.holdUntil): hace falta un gesto más decidido
+const HOLD_THRESHOLD = 0.3;
+// Tiempo (s) con el que la cámara alcanza a la posición del scroll: suaviza los saltos de la rueda
+const CAMERA_LAG = 0.11;
+const SCROLL_KEYS = new Set(['ArrowUp', 'ArrowDown', 'PageUp', 'PageDown', 'Home', 'End', ' ']);
+const easeInOut = (k) => (k < 0.5 ? 2 * k * k : 1 - (-2 * k + 2) ** 2 / 2);
+
+/**
+ * El escenario: un canvas fijo a pantalla completa y una pista de scroll más alta que la pantalla.
+ * La posición del scroll dentro de la pista es la posición de la cámara (`p`: 0 = primera parada,
+ * 1 = segunda…). Cada escena hija se registra con useJourneyScene y decide qué dibujar para cada `p`.
+ *
+ * El scroll es el nativo (rueda, dedo, teclado, barra); sólo al soltarlo a medio tramo se completa
+ * el viaje hasta la parada que corresponda.
+ *
+ * @param {{id: string, label?: string}[]} stops  paradas; las que tienen `label` salen en el menú
+ * @param {{href: string, label: string}[]} links enlaces del menú a secciones fuera del escenario
+ */
+export default function Journey({ stops, links = [], children }) {
+  const { paused } = useMotion();
+  const rootRef = useRef(null);
+  const canvasRef = useRef(null);
+  const markerRefs = useRef([]);
+  const gate = useRef(frameGate(30));
+  const pausedRef = useRef(paused);
+  useLayoutEffect(() => {
+    pausedRef.current = paused;
+  }, [paused]);
+
+  const stRef = useRef(null);
+  if (!stRef.current) {
+    stRef.current = {
+      scenes: [],
+      p: 0,
+      started: false,
+      lastT: 0,
+      lastStop: 0,
+      lastY: 0,
+      dir: 1,
+      touching: false,
+      anim: null,
+      // Lo que reciben las escenas en update(); `shared` les permite pasarse datos (p. ej. el zoom de enfoque)
+      state: { p: 0, raw: 0, out: 0, rect: null, size: null, now: 0, dt: 0, animate: true, shared: {} },
+    };
+  }
+
+  const api = useMemo(() => {
+    const st = stRef.current;
+    const last = stops.length - 1;
+
+    /** Dónde está el scroll respecto a la pista: `raw` en paradas, `out` en px más allá de la última. */
+    const measure = () => {
+      const root = rootRef.current;
+      const marks = markerRefs.current;
+      const top = root.getBoundingClientRect().top + window.scrollY;
+      const leg = Math.max(1, marks[1].offsetTop - marks[0].offsetTop);
+      const y = window.scrollY - top;
+      return { top, leg, raw: Math.max(0, Math.min(last, y / leg)), out: y - leg * last };
+    };
+
+    const goTo = (i) => {
+      const m = measure();
+      const from = window.scrollY;
+      const to = m.top + i * m.leg;
+      const dist = Math.abs(to - from) / m.leg;
+      if (pausedRef.current || dist < 0.002) {
+        window.scrollTo({ top: to, behavior: 'instant' });
+        st.lastStop = i;
+        return;
+      }
+      st.anim = { from, to, stop: i, t0: performance.now(), dur: 500 + 1000 * Math.min(1.5, dist) };
+    };
+
+    /** Al terminar un scroll: si quedó a medio tramo, completa el viaje. */
+    const settle = () => {
+      if (st.anim || st.touching || pausedRef.current || !rootRef.current) return;
+      const m = measure();
+      if (m.out > 0) {
+        st.lastStop = last;
+        return;
+      }
+      const near = Math.round(m.raw);
+      if (Math.abs(m.raw - near) < 0.004) {
+        st.lastStop = near;
+        return;
+      }
+      const moved = Math.abs(m.raw - st.lastStop);
+      const threshold = performance.now() < (st.state.shared.holdUntil || 0) ? HOLD_THRESHOLD : SETTLE_THRESHOLD;
+      goTo(moved < threshold ? st.lastStop : st.dir > 0 ? Math.ceil(m.raw) : Math.floor(m.raw));
+    };
+
+    const frame = (now, animate) => {
+      const root = rootRef.current;
+      const cv = canvasRef.current;
+      if (!root || !cv) return;
+
+      if (st.anim && animate) {
+        const a = st.anim;
+        const k = clamp01((now - a.t0) / a.dur);
+        window.scrollTo({ top: a.from + (a.to - a.from) * easeInOut(k), behavior: 'instant' });
+        if (k >= 1) {
+          st.lastStop = a.stop;
+          st.anim = null;
+        }
+      }
+
+      const m = measure();
+      const dt = Math.min(0.1, (now - (st.lastT || now)) / 1000);
+      st.lastT = now;
+      if (!animate) st.p = Math.round(m.raw); // movimiento reducido: sin viaje, sólo las paradas
+      else if (!st.started) st.p = m.raw;
+      else st.p += (m.raw - st.p) * (1 - Math.exp(-dt / CAMERA_LAG));
+      if (Math.abs(m.raw - st.p) < 0.0004) st.p = m.raw;
+      if (!st.started) {
+        st.started = true;
+        st.lastStop = Math.round(m.raw);
+        st.lastY = window.scrollY;
+      }
+
+      const rect = cv.getBoundingClientRect();
+      if (rect.height < 10) return;
+      const s = st.state;
+      s.p = st.p;
+      s.raw = m.raw;
+      s.out = m.out;
+      s.rect = rect;
+      s.size = sceneSize(rect.width, rect.height);
+      s.now = now;
+      s.dt = dt;
+      s.animate = animate;
+
+      // Las escenas colocan su contenido (DOM) en cada frame; el canvas se redibuja a 30 fps
+      const every = st.scenes.map((scene) => scene.update(s));
+      if (animate && !gate.current(now)) return;
+
+      if (cv.width !== s.size.W || cv.height !== s.size.H) {
+        cv.width = s.size.W;
+        cv.height = s.size.H;
+      }
+      const ctx = cv.getContext('2d');
+      const mouseActive = pointer.y >= rect.top && pointer.y <= rect.bottom;
+      let first = true;
+      st.scenes.forEach((scene, i) => {
+        if (!every[i]) return;
+        if (animate) scene.layer.render(s.size, rect, mouseActive, every[i]);
+        else scene.layer.still(s.size);
+        // La primera capa sustituye el fotograma anterior; las demás se suman quedándose con el píxel más claro
+        ctx.globalCompositeOperation = first ? 'copy' : 'lighten';
+        ctx.drawImage(scene.layer.canvas, 0, 0);
+        first = false;
+      });
+    };
+
+    return {
+      register(scene) {
+        st.scenes.push(scene);
+        st.scenes.sort((a, b) => a.order - b.order);
+        return () => {
+          st.scenes.splice(st.scenes.indexOf(scene), 1);
+        };
+      },
+      goTo,
+      /** Con movimiento reducido no hay bucle: las escenas piden un redibujado cuando cambian. */
+      repaint() {
+        if (pausedRef.current) requestAnimationFrame((now) => frame(now, false));
+      },
+      settle,
+      frame,
+      measure,
+    };
+    // `stops` es fijo durante la vida del componente
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  useAnimationLoop(rootRef, {
+    paused,
+    step: (now) => api.frame(now, true),
+    still: () => api.frame(performance.now(), false),
+  });
+
+  useEffect(() => {
+    const st = stRef.current;
+    const opts = { passive: true };
+
+    if (paused) {
+      // Sin animación: se redibuja sólo cuando el scroll cambia de parada
+      let shown = -1;
+      const onScroll = () => {
+        const stop = Math.round(api.measure().raw);
+        if (stop !== shown) {
+          shown = stop;
+          api.repaint();
+        }
+      };
+      window.addEventListener('scroll', onScroll, opts);
+      return () => window.removeEventListener('scroll', onScroll);
+    }
+
+    const cancel = () => {
+      st.anim = null;
+    };
+    // `scrollend` avisa cuando el scroll (y su inercia) ha parado; donde no existe se aproxima con una espera
+    const hasScrollEnd = 'onscrollend' in window;
+    let timer = 0;
+    const onScroll = () => {
+      const y = window.scrollY;
+      if (y !== st.lastY) st.dir = y > st.lastY ? 1 : -1;
+      st.lastY = y;
+      if (!hasScrollEnd) {
+        clearTimeout(timer);
+        timer = setTimeout(api.settle, 120);
+      }
+    };
+    const onTouchStart = () => {
+      st.touching = true;
+      cancel();
+    };
+    const onTouchEnd = () => {
+      st.touching = false;
+      // Si el dedo se levanta sin inercia no hay más eventos de scroll: se comprueba igualmente
+      clearTimeout(timer);
+      timer = setTimeout(api.settle, 160);
+    };
+    const onKey = (e) => {
+      if (SCROLL_KEYS.has(e.key)) cancel();
+    };
+
+    window.addEventListener('scroll', onScroll, opts);
+    window.addEventListener('scrollend', api.settle, opts);
+    // Cualquier gesto del usuario interrumpe un viaje automático: manda quien hace scroll
+    window.addEventListener('wheel', cancel, opts);
+    window.addEventListener('mousedown', cancel, opts);
+    window.addEventListener('touchstart', onTouchStart, opts);
+    window.addEventListener('touchend', onTouchEnd, opts);
+    window.addEventListener('touchcancel', onTouchEnd, opts);
+    window.addEventListener('keydown', onKey);
+    return () => {
+      clearTimeout(timer);
+      cancel();
+      window.removeEventListener('scroll', onScroll);
+      window.removeEventListener('scrollend', api.settle);
+      window.removeEventListener('wheel', cancel);
+      window.removeEventListener('mousedown', cancel);
+      window.removeEventListener('touchstart', onTouchStart);
+      window.removeEventListener('touchend', onTouchEnd);
+      window.removeEventListener('touchcancel', onTouchEnd);
+      window.removeEventListener('keydown', onKey);
+    };
+  }, [api, paused]);
+
+  const travel = (i) => (e) => {
+    e.preventDefault();
+    api.goTo(i);
+    history.replaceState(null, '', i ? `#${stops[i].id}` : location.pathname + location.search);
+  };
+
+  return (
+    <JourneyContext.Provider value={api}>
+      <div ref={rootRef} className="journey" style={{ '--stops': stops.length }}>
+        {stops.map((stop, i) => (
+          <span
+            key={stop.id}
+            id={stop.id}
+            ref={(el) => { markerRefs.current[i] = el; }}
+            className="journey__stop"
+            style={{ '--i': i }}
+          />
+        ))}
+        <div className="stage">
+          <canvas ref={canvasRef} className="scene-canvas stage__canvas" width="1080" height="960" aria-hidden="true" />
+          <nav className="stage__nav" aria-label="Main">
+            {stops.map((stop, i) => stop.label && (
+              <a key={stop.id} href={`#${stop.id}`} onClick={travel(i)}>{stop.label}</a>
+            ))}
+            {links.map((link) => (
+              <a key={link.href} href={link.href}>{link.label}</a>
+            ))}
+          </nav>
+          {children}
+        </div>
+      </div>
+    </JourneyContext.Provider>
+  );
+}

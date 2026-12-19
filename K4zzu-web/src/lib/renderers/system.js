@@ -1,6 +1,6 @@
 // Star system (star, dotted orbits, planets) drawn with the same per-cell "heat -> glyph + colour" technique as black-hole.js
 export function createSystemRenderer(cv, opts) {
-  const W = opts().width || 1080, H = 960, CW = 7, CH = 11, COLS = Math.floor((W - 2) / 7), ROWS = 87, OX = 1, OY = 1, N = COLS * ROWS, FPS = 30;
+  const W = opts().width || 1080, H = opts().height || 960, CW = 7, CH = 11, COLS = Math.floor((W - 2) / 7), ROWS = Math.floor((H - 2) / 11), OX = 1, OY = 1, N = COLS * ROWS, FPS = 30;
   const { sin, cos, exp, sqrt, atan2, log, pow, abs, floor, min, max } = Math;
   const ss = (a, b, x) => { x = (x - a) / (b - a); x = x < 0 ? 0 : x > 1 ? 1 : x; return x * x * (3 - 2 * x); };
   const hash = (i, s) => { const v = sin(i * 12.9898 + s * 78.233) * 43758.5453; return v - floor(v); };
@@ -169,9 +169,14 @@ export function createSystemRenderer(cv, opts) {
     // a small star system: star + corona (warm), dotted orbits, planets lit from the star (cool palette)
     const sy = opts().system || {}, cx0 = sy.x || 0, cy0 = sy.y || 0, SR = sy.sr || 0.08, CT = cos(sy.tilt || 0), ST = sin(sy.tilt || 0);
     const orbs = sy.orbits || [], bodies = sy.bodies || [], sel = sy.sel;
-    const fk = sy.fk || 0, fi = sy.focus | 0, FR = sy.fr || 0.2, sAmp = 1 - ss(0, 0.55, fk), fAmp = ss(0.4, 1, fk);
+    const fk = sy.fk || 0, fi = sy.focus | 0, FR = sy.fr || 0.2, fAmp = ss(0.4, 1, fk);
+    // sy.view (optional) is the camera: the scene point (wx, wy) is drawn at the screen point (sx, sy), magnified z times;
+    // amp (0..1) dissolves the whole system in and out; dim (0..1) fades everything except body `solo` (a close-up)
+    const vw = sy.view || {}, vz = vw.z || 1, vwx = vw.wx || 0, vwy = vw.wy || 0, vsx = vw.sx || 0, vsy = vw.sy || 0;
+    const sAmp = min(1 - ss(0, 0.55, fk), vw.amp ?? 1), solo = vw.solo ?? -1, rest = 1 - (vw.dim || 0), front = vw.front || 0;
     for (let i = 0; i < N; i++) {
-      const x = X[i] - cx0, y = Y[i] - cy0, r = sqrt(x * x + y * y) || 1e-6;
+      const Xi = (X[i] - vsx) / vz + vwx, Yi = (Y[i] - vsy) / vz + vwy;
+      const x = Xi - cx0, y = Yi - cy0, r = sqrt(x * x + y * y) || 1e-6;
       let h = 0, ph = 0, pal = WARM, dot = false;
       if (r < SR) {
         const z = sqrt(1 - r * r / (SR * SR));
@@ -181,22 +186,25 @@ export function createSystemRenderer(cv, opts) {
         const th = atan2(y, x), wv = sin(5 * th + 0.6 * t) + sin(8 * th - 0.4 * t + 1.3) + sin(3 * th + 0.25 * t);
         h = 0.75 * exp(-(r - SR) / (SR * (0.32 + 0.07 * wv))); ph = th - t * 0.5 + 10 * r;
       }
+      h *= rest;
       for (let k = 0; k < bodies.length; k++) {
-        const bd = bodies[k], dx = X[i] - bd.x, dy = Y[i] - bd.y, d2 = dx * dx + dy * dy, br = bd.r;
+        const bd = bodies[k], dx = Xi - bd.x, dy = Yi - bd.y, d2 = dx * dx + dy * dy, br = bd.r;
         if (d2 > br * br * 12) continue;
         const lx = cx0 - bd.x, ly = cy0 - bd.y, ll = sqrt(lx * lx + ly * ly) || 1;
-        const hb = shade(k, dx, dy, br, lx / ll * 0.89, ly / ll * 0.89, 0.45, t) * (k === sel ? 1.2 : 0.95);
+        // in a close-up the light swings round from the star to the front, so the body always shows a lit face
+        const fr = k === solo ? front : 0, Lx = lx / ll * 0.89 * (1 - fr) - 0.56 * fr, Ly = ly / ll * 0.89 * (1 - fr) - 0.48 * fr, Lz = 0.45 + 0.225 * fr;
+        const hb = shade(k, dx, dy, br, Lx, Ly, Lz, t) * (k === sel ? 1.2 : 0.95) * (k === solo ? 1 : rest);
         if (hb > 0.02) { h = min(1, hb); pal = PAL; ph = PH; }
         else if (k === sel) {
           const q = (sqrt(d2) - br * (k === 2 ? 2.4 : 1.6)) / (br * 0.28), hr = 0.5 * exp(-q * q) * (0.7 + 0.3 * sin(t * 3));
           if (hr > h) { h = hr; pal = COOL; ph = atan2(dy, dx) + t; }
         }
       }
-      if (h < 0.07 && sAmp > HD[i]) {
+      if (h < 0.07 && sAmp * rest > HD[i]) {
         const xr = x * CT + y * ST, yr = -x * ST + y * CT;
         for (let k = 0; k < orbs.length; k++) {
           const o = orbs[k], ex = xr / o.rx, ey = yr / o.ry;
-          if (abs(sqrt(ex * ex + ey * ey) - 1) * o.ry < 0.0042) { dot = true; break; }
+          if (abs(sqrt(ex * ex + ey * ey) - 1) * o.ry < 0.0042 / vz) { dot = true; break; }
         }
       }
       h *= ss(0, 1, min(grow, sAmp) * 1.6 - HD[i] * 0.6);

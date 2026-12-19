@@ -1,5 +1,5 @@
 export function createBlackHoleRenderer(cv, opts) {
-    const W = opts().width || 1080, H = 960, CW = 7, CH = 11, COLS = Math.floor((W - 2) / 7), ROWS = 87, OX = 1, OY = 1, N = COLS * ROWS;
+    const W = opts().width || 1080, H = opts().height || 960, CW = 7, CH = 11, COLS = Math.floor((W - 2) / 7), ROWS = Math.floor((H - 2) / 11), OX = 1, OY = 1, N = COLS * ROWS;
     const FPS = 30, LOOP = 20, FRAMES = FPS * LOOP;
     const R0 = 0.11, RIN = 1.55 * R0, ROUT = 5.4 * R0, TF = 7.8, TAU = Math.PI * 2;
     const TILT = 17 * Math.PI / 180, CA = Math.cos(TILT), SA = Math.sin(TILT);
@@ -130,10 +130,10 @@ export function createBlackHoleRenderer(cv, opts) {
         }
       }
       let count = 0, hsum = 0, hn = 0;
-      // view.scale (opcional) encoge la escena para pantallas estrechas
-      const Z = zoom * ((opts().view || {}).scale || 1);
+      // view (opcional) es la cámara: scale encoge o aleja la escena, x/y la desplazan (unidades de alto)
+      const view = opts().view || {}, Z = zoom * (view.scale || 1), VX0 = view.x || 0, VY0 = view.y || 0;
       for (let i = 0; i < N; i++) {
-        const px = X[i], py = Y[i], mh = 0;
+        const px = X[i] - VX0, py = Y[i] - VY0, mh = 0;
         const x = px / Z, y = py / Z, r = sqrt(x * x + y * y) || 1e-6;
         const xr = x * CA + y * SA, yr = -x * SA + y * CA, shadow = r < 0.97 * R0;
         let ring = 0, halo = 0, disc = 0, lens = 0, sp = 0, shock = 0, phD = 0, phL = 0, isRing = false;

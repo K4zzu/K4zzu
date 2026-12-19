@@ -1,0 +1,60 @@
+/* Pista de scroll: un tramo (--leg) entre parada y parada, más una pantalla para la última */
+.journey {
+  --leg: 120vh;
+  --leg: 120svh;
+  position: relative;
+  block-size: calc(var(--leg) * (var(--stops) - 1) + 100vh);
+  block-size: calc(var(--leg) * (var(--stops) - 1) + 100lvh);
+  background: #000;
+}
+
+/* Marca invisible en la posición de scroll de cada parada (destino de los enlaces #id) */
+.journey__stop {
+  position: absolute;
+  inset-inline: 0;
+  inset-block-start: calc(var(--leg) * var(--i));
+  block-size: 1px;
+  pointer-events: none;
+}
+
+/* El escenario se queda fijo mientras se recorre la pista. Usa el alto máximo del viewport (lvh)
+   para que el canvas no cambie de tamaño cuando el móvil esconde la barra de direcciones. */
+.stage {
+  position: sticky;
+  inset-block-start: 0;
+  block-size: 100vh;
+  block-size: 100lvh;
+  overflow: hidden;
+  background: #000;
+}
+
+.stage__canvas {
+  position: absolute;
+  inset: 0;
+}
+
+/* Capa de contenido de una escena: ocupa la zona siempre visible (svh) */
+.stage__layer {
+  position: absolute;
+  inset-inline: 0;
+  inset-block-start: 0;
+  block-size: 100vh;
+  block-size: 100svh;
+  pointer-events: none;
+}
+
+.stage__nav {
+  position: absolute;
+  inset-block-start: 20px;
+  inset-inline-start: 24px;
+  z-index: 5;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 22px;
+  font-size: 0.875rem;
+
+  a {
+    text-decoration: none;
+  }
+}
