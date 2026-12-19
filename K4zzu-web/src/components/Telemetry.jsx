@@ -17,8 +17,6 @@ const Telemetry = forwardRef(function Telemetry(_props, ref) {
   const { t } = useI18n();
   const orbit = useRef(null);
   const next = useRef(null);
-  const radius = useRef(null);
-  const dilation = useRef(null);
   const letters = useRef(null);
   const labels = useRef(t);
   labels.current = t;
@@ -29,16 +27,12 @@ const Telemetry = forwardRef(function Telemetry(_props, ref) {
      * @param {number} d.yaw, d.pitch   órbita de la cámara, en grados
      * @param {string} d.stop           parada hacia la que va la cámara (clave de t.nav)
      * @param {number} d.distance       distancia a esa parada, en unidades del mundo
-     * @param {number} d.radii          distancia al agujero negro, en radios de Schwarzschild
      * @param {number} d.letters        caracteres en pantalla
      */
     show(d) {
       if (!orbit.current) return;
       orbit.current.textContent = `yaw ${signed(d.yaw)}  pitch ${signed(d.pitch)}`;
       next.current.textContent = `${labels.current.nav[d.stop]} · ${d.distance.toFixed(1)} u`;
-      radius.current.textContent = `r = ${d.radii.toFixed(1)} rₛ`;
-      // Dilatación gravitatoria del tiempo a esa distancia (métrica de Schwarzschild)
-      dilation.current.textContent = Math.sqrt(Math.max(0, 1 - 1 / d.radii)).toFixed(4);
       letters.current.textContent = String(d.letters).padStart(5, '0');
     },
   }));
@@ -56,14 +50,6 @@ const Telemetry = forwardRef(function Telemetry(_props, ref) {
       <div>
         <dt>{t.telemetry.next}</dt>
         <dd ref={next}>—</dd>
-      </div>
-      <div title={t.telemetry.radiusHelp}>
-        <dt>rₛ = 2GM/c²</dt>
-        <dd ref={radius}>r = — rₛ</dd>
-      </div>
-      <div title={t.telemetry.dilationHelp}>
-        <dt>dτ/dt = √(1 − rₛ/r)</dt>
-        <dd ref={dilation}>—</dd>
       </div>
       <div>
         <dt>{t.telemetry.letters}</dt>

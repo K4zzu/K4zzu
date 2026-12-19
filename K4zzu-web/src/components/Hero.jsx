@@ -11,6 +11,7 @@ import { useI18n } from '../hooks/useI18n.js';
 import { PROFILE } from '../data/content.js';
 import Typewriter from './Typewriter.jsx';
 import Telemetry from './Telemetry.jsx';
+import { well } from '../lib/gravityWell.js';
 import './Hero.css';
 
 // Semiancho del disco de acreción ya abierto, en unidades del alto de la escena (ROUT · zoom final)
@@ -28,9 +29,6 @@ const ORIGIN = { x: 0, y: 0 };
 // Radio de la sombra del agujero negro a tamaño real (unidades de alto de escena): el horizonte
 // (0,97 · R0 en blackHole.js) con el zoom final de su animación de entrada
 const SHADOW_RADIUS = 0.97 * 0.11 * 1.28;
-// Radio de Schwarzschild en unidades del mundo: la sombra que se ve de un agujero negro mide
-// 3√3/2 veces ese radio
-const SCHWARZSCHILD = SHADOW_RADIUS / ((3 * Math.sqrt(3)) / 2);
 // Paradas del viaje, en orden (claves de t.nav) y cada cuánto se actualiza la telemetría (ms)
 const STOPS = ['top', 'projects', 'about', 'contact'];
 const TELEMETRY_MS = 100;
@@ -148,7 +146,14 @@ export default function Hero() {
         orbit.yaw = orbit.pitch = orbit.yawNow = orbit.pitchNow = 0;
       }
 
-      // Telemetría: órbita, destino y distancia, gravedad a la distancia actual y caracteres en pantalla
+      // En la portada, el agujero negro atrae al cursor cuando el ratón lleva un rato quieto
+      // (ver CustomCursor.jsx)
+      well.active = journeyState.animate && p < 0.02 && !behind;
+      well.x = orbit.cx;
+      well.y = orbit.cy;
+      well.r = SHADOW_RADIUS * scale * rect.height;
+
+      // Telemetría: órbita, destino y distancia, y caracteres en pantalla
       if (journeyState.t !== telemetry.lastT) telemetry.heading = journeyState.t > telemetry.lastT ? 1 : -1;
       telemetry.lastT = journeyState.t;
       if (now - telemetry.last > TELEMETRY_MS) {
@@ -163,7 +168,6 @@ export default function Hero() {
           pitch: (orbit.pitchNow * 180) / Math.PI,
           stop: STOPS[goal],
           distance: voyage.distanceTo(voyage.targets[goal]),
-          radii: Math.max(1.0001, voyage.distanceTo(BLACK_HOLE) / SCHWARZSCHILD),
           letters: shared.letters || 0,
         });
       }

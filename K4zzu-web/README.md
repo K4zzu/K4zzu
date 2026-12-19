@@ -40,8 +40,9 @@ el scroll a medio tramo, la cámara completa el viaje.
 - En la portada, mantener el clic y arrastrar orbita la cámara alrededor del agujero negro.
 - El agujero negro tapa lo que queda detrás de su centro y deforma lo que pasa cerca (lente gravitatoria).
 - Abajo a la izquierda (en pantallas anchas) hay una telemetría con datos reales: la órbita de la
-  cámara, el siguiente destino y su distancia, a cuántos radios de Schwarzschild está la cámara del
-  agujero negro, la dilatación del tiempo en ese punto y cuántos caracteres hay en pantalla.
+  cámara, el siguiente destino y su distancia, y cuántos caracteres hay en pantalla.
+- En la portada, si el ratón lleva unos segundos quieto cerca del agujero negro, el cursor cae
+  hacia él en espiral y desaparece en la sombra; al mover el ratón vuelve a su sitio.
 - Agitar el móvil (o el comando `tour` de la terminal) lanza un recorrido por todas las paradas
   que termina en el inicio.
 - Con «reducir movimiento» activado no hay viaje ni balanceo: la escena salta de parada en parada.
@@ -84,6 +85,8 @@ src/
     shake.js              detección de la sacudida del móvil
     sceneLayer.js         una capa = un renderer ASCII en su propio canvas
     lens.js               lente gravitatoria del agujero negro al mezclar las capas
+    gravityWell.js        posición del agujero negro en pantalla, para el cursor que cae
+    earthLand.js          máscara de tierra real (Natural Earth, dominio público) para el mundo «sobre mí»
     renderers/            blackHole.js, system.js, planet.js (portados del diseño) y world.js
     scene.js              tamaño de escena y utilidades
 scripts/prerender.js      inyecta el HTML renderizado en ../docs/index.html

@@ -1,4 +1,6 @@
-// A small living world (oceans, continents, drifting clouds, a thin atmosphere and one moon),
+import { landAt } from '../earthLand.js';
+
+// The Earth (oceans, its real continents, drifting clouds, a thin atmosphere and the moon),
 // drawn with the same per-cell "heat -> glyph + colour" technique as black-hole.js
 export function createWorldRenderer(cv, opts) {
   const W = opts().width || 1080, H = opts().height || 960, CW = 7, CH = 11, COLS = Math.floor((W - 2) / 7), ROWS = Math.floor((H - 2) / 11), OX = 1, OY = 1, N = COLS * ROWS, FPS = 30;
@@ -56,13 +58,16 @@ export function createWorldRenderer(cv, opts) {
   const Lx = -0.56, Ly = -0.48, Lz = 0.675;
   // palettes (dark -> bright)
   const SEA = [[14, 34, 96], [22, 66, 150], [36, 104, 196], [70, 150, 226], [150, 206, 246]];
-  const LAND = [[30, 66, 40], [52, 106, 58], [92, 146, 74], [150, 176, 98], [212, 212, 150]];
+  const LAND = [[34, 84, 40], [58, 128, 56], [104, 172, 72], [168, 204, 96], [226, 226, 150]];
   const ICE = [[92, 104, 122], [142, 156, 172], [188, 200, 212], [224, 232, 238], [250, 252, 255]];
   const AIR = [[20, 44, 110], [34, 78, 168], [60, 122, 214], [112, 172, 240], [190, 224, 255]];
   const ROCK = [[58, 58, 66], [104, 104, 112], [160, 160, 168], [208, 208, 212], [246, 246, 240]];
   // the moon's orbit, in planet radii, seen almost edge-on
   const MOON_R = 0.18, MOON_ORBIT = 1.55, MOON_FLAT = 0.3;
   let frame = 0, lastF = -9;
+
+  // meridian (radians) facing the viewer when the world appears: the Americas
+  const START_LON = -1.25, TAU = Math.PI * 2;
 
   const render = () => {
     painted = 0;
@@ -111,17 +116,22 @@ export function createWorldRenderer(cv, opts) {
       if (inP) {
         const nx = x / RP, ny = y / RP, z = sqrt(1 - nx * nx - ny * ny), diff = max(0, nx * Lx + ny * Ly + z * Lz);
         // latitude / longitude on the tilted, slowly rotating globe
-        const lat = -nx * SA + ny * CA, lon = atan2(nx * CA + ny * SA, z) + spin, cl = sqrt(max(0, 1 - lat * lat));
-        // continents: a few low-frequency waves; where their sum is high there is land
-        const land = sin(lon * 1.7 + 0.6) * cos(lat * 3.1 + 0.4) + 0.55 * sin(lon * 3.3 - lat * 2.2 + 1.9) + 0.3 * sin(lon * 6.1 + lat * 5.3) - 0.15;
-        const cap = abs(lat) - (0.8 + 0.04 * sin(lon * 5));
+        const lat = -nx * SA + ny * CA, lon = atan2(nx * CA + ny * SA, z) - spin, cl = sqrt(max(0, 1 - lat * lat));
+        // continents: the real ones, from a land mask (lat grows downwards on screen, so north is -lat);
+        // START_LON is the meridian facing the viewer at t = 0
+        const geoLat = Math.asin(max(-1, min(1, -lat))), geoLon = lon + START_LON;
+        const land = landAt(geoLon, geoLat) - 0.32;
+        // ice: Arctic sea ice, and the land of Antarctica and Greenland
+        const wl = ((geoLon % TAU) + TAU + Math.PI) % TAU - Math.PI;
+        const frozen = land > 0.18 && (geoLat < -1.05 || (geoLat > 1.03 && wl > -1.3 && wl < -0.3));
+        const cap = frozen ? 1 : -lat - (0.955 + 0.012 * sin(lon * 5));
         // clouds drift a little faster than the ground
         const cloud = sin((lon + t * 0.05) * 2.6 + lat * 3.4 + 1.2 * sin(lat * 6 + t * 0.07)) + 0.6 * sin((lon + t * 0.05) * 5.2 - lat * 7.1);
         let pat;
         if (cap > 0) { pal = ICE; pat = 0.9 + 0.1 * sin(lon * 13); }
-        else if (land > 0.18) { pal = LAND; pat = 0.62 + 0.3 * min(1, (land - 0.18) * 1.6) + 0.08 * sin(lon * 23 + lat * 31); }
-        else { pal = SEA; pat = 0.55 + 0.12 * sin(lon * 9 + lat * 14) + 0.5 * pow(max(0, nx * -0.42 + ny * -0.36 + z * 0.83), 14); }
-        if (cloud > 0.95 && cap <= 0) { pal = ICE; pat = 0.72 + 0.25 * min(1, cloud - 0.95); }
+        else if (land > 0.18) { pal = LAND; pat = 0.8 + 0.16 * min(1, (land - 0.18) * 2) + 0.06 * sin(lon * 23 + lat * 31); }
+        else { pal = SEA; pat = 0.36 + 0.05 * sin(lon * 9 + lat * 14) + 0.3 * pow(max(0, nx * -0.42 + ny * -0.36 + z * 0.83), 14); }
+        if (cloud > 1.36 && cap <= 0) { pal = ICE; pat = 0.72 + 0.25 * min(1, (cloud - 1.36) * 3); }
         h = min(1, (0.05 + 0.95 * pow(diff, 0.75)) * pat + 0.3 * pow(1 - z, 3) * diff);
         ph = lon * 3 * cl + lat * 2; solid = true;
       } else if (r < RP + 0.09) {

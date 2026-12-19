@@ -19,8 +19,6 @@ export const STRINGS = {
       orbit: 'orbit',
       next: 'next',
       letters: 'letters',
-      radiusHelp: 'Schwarzschild radius, and how many of them away the camera is',
-      dilationHelp: 'Gravitational time dilation at the camera',
     },
     far: {
       top: 'Travel back to the black hole (start)',
@@ -95,8 +93,6 @@ export const STRINGS = {
       orbit: 'órbita',
       next: 'destino',
       letters: 'letras',
-      radiusHelp: 'Radio de Schwarzschild, y a cuántos de ellos está la cámara',
-      dilationHelp: 'Dilatación gravitatoria del tiempo donde está la cámara',
     },
     far: {
       top: 'Viajar de vuelta al agujero negro (inicio)',
