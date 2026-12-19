@@ -1,6 +1,6 @@
 # Juan Manuel — K4zzu
 
-> Personal portfolio of Juan Manuel (K4zzu), a developer working across software and electronics: automation, security and creative web. The page is a camera journey through a small universe drawn as animated ASCII art: a black hole (cover), a star system (projects), a living world (about) and a ringed planet (contact). Available in English and Spanish.
+> Personal portfolio of Juan Manuel (K4zzu), a developer working across software and electronics: automation, security and creative web. The page is a camera journey through a small universe drawn as animated ASCII art: a black hole (cover), a star system (projects), the Earth (about) and a ringed planet (contact). Available in English and Spanish.
 
 ## Projects
 

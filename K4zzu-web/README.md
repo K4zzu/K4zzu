@@ -3,7 +3,7 @@
 Portfolio de Juan Manuel (K4zzu) hecho con **React 19 + Vite** (JavaScript), a partir del diseño
 *Black Hole Animation Demo* de Claude Design. Es un viaje por un pequeño universo dibujado en ASCII
 animado sobre un `<canvas>`: un agujero negro (portada), un sistema estelar con los proyectos, un
-mundo con el «sobre mí» y un planeta con anillos donde orbitan los enlaces de contacto.
+la Tierra con el «sobre mí» y un planeta con anillos donde orbitan los enlaces de contacto.
 
 Publicado en **https://k4zzu.github.io/K4zzu/**.
 
@@ -30,7 +30,7 @@ No hace falta para publicar en `https://k4zzu.github.io/K4zzu/`. Sólo si cambia
 
 Toda la página es un único escenario: un `<canvas>` fijo a pantalla completa y una pista de scroll
 más alta que la pantalla. La posición del scroll mueve una **cámara** por un espacio 3D con cuatro
-paradas (agujero negro → sistema de proyectos → mundo «sobre mí» → planeta de contacto). Al soltar
+paradas (agujero negro → sistema de proyectos → la Tierra, «sobre mí» → planeta de contacto). Al soltar
 el scroll a medio tramo, la cámara completa el viaje.
 
 - En el sistema, al elegir un astro la cámara vuela hasta él y aparece su panel, con una captura
@@ -70,7 +70,7 @@ src/
     Journey.jsx           el escenario: lee el scroll, mueve la cámara y mezcla las capas
     Hero.jsx              parada 0 · agujero negro; lleva la cámara 3D, el balanceo y las estrellas
     Projects.jsx          parada 1 · sistema de proyectos, vuelo a cada astro y capturas
-    About.jsx             parada 2 · mundo «sobre mí»
+    About.jsx             parada 2 · la Tierra, con el «sobre mí»
     Contact.jsx           parada 3 · planeta de contacto, enlaces en órbita y terminal
     Telemetry.jsx         telemetría de la cámara (la alimenta Hero.jsx)
     Typewriter, Terminal, Clock, CustomCursor, MotionProvider, I18nProvider
