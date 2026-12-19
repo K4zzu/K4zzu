@@ -45,6 +45,16 @@
   contain: layout style;
 }
 
+/* Durante el colapso (ver collapse.js) la interfaz se va con todo lo demás */
+.journey .stage__nav,
+.journey .telemetry {
+  opacity: var(--ui, 1);
+}
+
+.journey--void .stage__nav {
+  visibility: hidden;
+}
+
 .stage__nav {
   position: absolute;
   inset-block-start: 20px;

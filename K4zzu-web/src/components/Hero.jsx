@@ -62,6 +62,11 @@ export default function Hero() {
   const voyage = useMemo(() => createVoyage(), []);
   const stars = useMemo(() => createStarfield(), []);
   const spot = useRef({}).current;
+  // Colapso (ver collapse.js): posición hundida de cada astro, y si ya se relanzó la portada
+  const sunk = useRef([0, 0, 0]).current;
+  const rebirth = useRef({ active: false, done: false }).current;
+  // Cambia al renacer la página: vuelve a montar el saludo para que se escriba de nuevo
+  const [epoch, setEpoch] = useState(0);
 
   useJourneyScene({
     order: 0,
@@ -99,35 +104,78 @@ export default function Hero() {
       // Balanceo con el ratón / la inclinación: va antes de proyectar para que todo se mueva a la vez
       sway.update(dt, !animate);
       voyage.dolly({ x: sway.x * SWAY.x, y: sway.y * SWAY.y, z: 0 });
-      shared.systemSeen = voyage.project(voyage.targets[1], (shared.systemSeen ??= {}));
-      shared.worldSeen = voyage.project(voyage.targets[2], (shared.worldSeen ??= {}));
-      shared.planetSeen = voyage.project(voyage.targets[3], (shared.planetSeen ??= {}));
+      // Colapso: el agujero negro se lo traga todo. Los astros caen hacia él (que está en el origen
+      // del mundo) encogiéndose, uno detrás de otro, y las estrellas también
+      const collapse = journeyState.collapse;
+      const seenKeys = ['systemSeen', 'worldSeen', 'planetSeen'];
+      for (let i = 0; i < 3; i++) {
+        const target = voyage.targets[i + 1];
+        const seen = (shared[seenKeys[i]] ??= {});
+        // Cuánto ha caído este astro: el primero sale antes; todos llegan antes que las últimas estrellas
+        const fall = collapse && !collapse.over ? clamp01((collapse.sink * 1.5 - 0.06 * i) / 0.8) : 0;
+        if (fall > 0) {
+          const k = 1 - fall;
+          sunk[0] = target[0] * k;
+          sunk[1] = target[1] * k;
+          sunk[2] = target[2] * k;
+          voyage.project(sunk, seen);
+          // Al acercarse a la cámara se vería enorme: se encoge a medida que cae y, al llegar, se
+          // apaga del todo (las escenas apagan su astro cuando `depth` baja de 0,9 a 0,3)
+          seen.scale *= k * k;
+          seen.depth = Math.min(seen.depth, 0.3 + 0.6 * clamp01(k / 0.3));
+        } else {
+          voyage.project(target, seen);
+        }
+      }
+      // Mientras caen se ven aunque la cámara no se haya movido; después ya no queda ninguno
+      if (collapse) shared.reveal = collapse.over ? 0 : Math.max(shared.reveal, smooth(clamp01(collapse.sink / 0.1)));
       if (shared.dolly) voyage.dolly(shared.dolly);
       // El cielo lo pinta la capa de más arriba que esté en pantalla (ver Journey); si es ésta, aquí
-      shared.stars = stars.project(voyage.cam, size, now / 1000);
+      shared.stars = stars.project(voyage.cam, size, now / 1000, collapse && !collapse.over ? collapse.stars : 0, collapse ? collapse.gain : 1);
       layer.opts.stars = (shared.topOrder ?? 0) <= 0 ? shared.stars : false;
 
       // Si el agujero negro queda detrás de la cámara (o casi), no se dibuja
-      const { x, y, scale, depth } = voyage.project(BLACK_HOLE, spot);
+      const holeSeen = voyage.project(BLACK_HOLE, spot);
+      const { x, y, depth } = holeSeen;
+      // Colapso: el agujero negro engorda un poco mientras traga y al final se consume a sí mismo;
+      // tras el vacío, vuelve a empezar su animación de entrada (y el saludo se escribe otra vez)
+      if (collapse && !rebirth.active) {
+        rebirth.active = true;
+        rebirth.done = false;
+        // Las estrellas ya no dependen de la entrada del agujero negro: vuelven solas (collapse.gain)
+        layer.opts.starsLit = true;
+      }
+      if (!collapse) rebirth.active = false;
+      if (collapse && collapse.over && !collapse.empty && !rebirth.done) {
+        rebirth.done = true;
+        layer.restart();
+        setEpoch((n) => n + 1);
+      }
+      const eaten = Boolean(collapse) && !rebirth.done;
+      const gone = eaten && collapse.over;
+      const scale = holeSeen.scale * (eaten ? Math.max(0.01, collapse.hole) : 1);
+      // Dónde dibuja Journey el destello
+      (shared.flashAt ??= { x: 0, y: 0 }).x = x;
+      shared.flashAt.y = y;
       const behind = depth < 0.5;
       layer.anchor.x = x;
       layer.anchor.y = y;
       layer.depth = depth;
       // Dónde está el agujero negro y cuánto mide su sombra, para que tape y deforme lo que tiene detrás
-      shared.hole = behind ? null : { x, y, r: SHADOW_RADIUS * scale, depth };
+      shared.hole = behind || gone ? null : { x, y, r: SHADOW_RADIUS * scale, depth };
 
       // Cuando la cámara se acerca a un astro del sistema, el agujero negro de fondo se apaga
       // para no competir con el primer plano
       const near = shared.near || 0;
       const zooming = near > 0.001;
-      view.dim = behind ? 1 : near;
+      view.dim = behind || gone ? 1 : near;
       view.scale = behind ? 0.01 : scale;
       view.x = x;
       view.y = y;
       // Del canvas sólo queda el contador de arriba a la derecha; el resto lo muestra <Telemetry>
       view.compactHud = true;
       // En pantallas estrechas el contador del canvas chocaría con el menú
-      layer.opts.showHud = p < 0.02 && rect.width >= 600;
+      layer.opts.showHud = p < 0.02 && rect.width >= 600 && !eaten;
 
       // Al subir o bajar la cámara, el disco se ve más de frente o más de canto
       view.inc = Math.abs(Math.sin(DISC_ELEVATION + orbit.pitchNow)) - Math.sin(DISC_ELEVATION);
@@ -148,7 +196,7 @@ export default function Hero() {
 
       // En la portada, el agujero negro atrae al cursor cuando el ratón lleva un rato quieto
       // (ver CustomCursor.jsx)
-      well.active = journeyState.animate && p < 0.02 && !behind;
+      well.active = journeyState.animate && p < 0.02 && !behind && !collapse;
       well.x = orbit.cx;
       well.y = orbit.cy;
       well.r = SHADOW_RADIUS * scale * rect.height;
@@ -174,11 +222,14 @@ export default function Hero() {
 
       const root = rootRef.current;
       if (root) {
-        const gone = p > 0.2;
-        root.style.opacity = (1 - smooth(clamp01(p / 0.2))).toFixed(3);
-        root.style.transform = `translateY(${(-80 * p).toFixed(1)}px)`;
-        root.style.visibility = gone ? 'hidden' : 'visible';
-        root.inert = gone;
+        // En el colapso el texto también cae hacia el agujero negro
+        const ui = eaten ? collapse.ui : 1;
+        const away = p > 0.2 || ui < 0.02;
+        root.style.opacity = ((1 - smooth(clamp01(p / 0.2))) * ui).toFixed(3);
+        root.style.transformOrigin = `${(orbit.cx - rect.left).toFixed(0)}px ${(orbit.cy - rect.top).toFixed(0)}px`;
+        root.style.transform = ui < 1 ? `scale(${(0.25 + 0.75 * ui).toFixed(3)})` : `translateY(${(-80 * p).toFixed(1)}px)`;
+        root.style.visibility = away ? 'hidden' : 'visible';
+        root.inert = away;
       }
       // Detrás de la cámara o fuera de la vista no se dibuja (salvo que esta capa pinte el cielo)
       const inView = !behind && onStage(rect, orbit.cx - rect.left, orbit.cy - rect.top, DISC_HALF_WIDTH * scale * rect.height);
@@ -268,7 +319,7 @@ export default function Hero() {
         <h1 className="visually-hidden">
           {t.hero.title(PROFILE.name, PROFILE.handle)}
         </h1>
-        <Typewriter />
+        <Typewriter key={epoch} />
       </div>
 
       <p className="hero__hint" aria-hidden="true">{t.hero.orbitHint}</p>

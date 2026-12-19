@@ -107,7 +107,7 @@ export function createBlackHoleRenderer(cv, opts) {
       const shown = 1 - (orb.dim || 0); // view.dim (0..1) fades the whole object out
       const INC = min(0.95, max(0.04, 0.12 + 0.09 * cam + (orb.inc || 0)));
       const pRing = ss(0.3, 2.5, t) * TAU, gHalo = ss(2.2, 4, t), open = ss(5, 7.8, t), lensOpen = ss(5, 6.6, t);
-      const dustAmp = ss(4, 5.5, t), sparkAmp = ss(TF, TF + 0.8, t), fade = 1, starIn = min(1, t / 0.6);
+      const dustAmp = ss(4, 5.5, t), sparkAmp = ss(TF, TF + 0.8, t), fade = 1, starIn = opts().starsLit ? 1 : min(1, t / 0.6);
       const nameIn = ss(8.6, 11.2, t);
       const flash = exp(-(dt * dt) / (2 * 0.1 * 0.1));
       const shAmp = dt > 0 && dt < 0.55 ? (1 - dt / 0.55) * (1 - dt / 0.55) : 0, shR = R0 + 0.55 * dt;

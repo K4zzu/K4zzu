@@ -44,7 +44,8 @@ el scroll a medio tramo, la cámara completa el viaje.
 - En la portada, si el ratón lleva unos segundos quieto, el cursor cae
   hacia él en línea recta y desaparece en la sombra; al mover el ratón vuelve a su sitio.
 - Agitar el móvil (o el comando `tour` de la terminal) lanza un recorrido por todas las paradas
-  que termina en el inicio.
+  que termina en el inicio. Allí el agujero negro se lo traga todo (astros, estrellas y a sí mismo),
+  hay un destello y la página vuelve a nacer: primero las estrellas y luego el agujero negro.
 - Con «reducir movimiento» activado no hay viaje ni balanceo: la escena salta de parada en parada.
 
 ## Contenido e idiomas
@@ -86,6 +87,7 @@ src/
     sceneLayer.js         una capa = un renderer ASCII en su propio canvas
     lens.js               lente gravitatoria del agujero negro al mezclar las capas
     gravityWell.js        posición del agujero negro en pantalla, para el cursor que cae
+    collapse.js           tiempos y fases del colapso con el que termina el recorrido completo
     earthLand.js          máscara de tierra real (Natural Earth, dominio público) para el mundo «sobre mí»
     renderers/            blackHole.js, system.js, planet.js (portados del diseño) y world.js
     scene.js              tamaño de escena y utilidades

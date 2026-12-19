@@ -118,6 +118,10 @@ export function createSceneLayer({ create, extra = {}, stillFrame = 150 }) {
         drawnAt.y = anchor.y;
       }
     },
+    /** Vuelve a empezar la animación del renderer desde su primer fotograma (su entrada incluida). */
+    restart() {
+      st.frame = 0;
+    },
     /** Dibuja un fotograma estático ya asentado (movimiento reducido). */
     still(size) {
       ensure(size);

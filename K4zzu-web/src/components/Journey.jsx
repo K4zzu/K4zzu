@@ -4,6 +4,7 @@ import { useAnimationLoop } from '../hooks/useAnimationLoop.js';
 import { useMotion } from '../hooks/useMotion.js';
 import { clamp01, frameGate, sceneSize } from '../lib/scene.js';
 import { drawLensed } from '../lib/lens.js';
+import { COLLAPSE_END, REBIRTH_AT, collapseAt } from '../lib/collapse.js';
 import './Journey.css';
 
 // Fracción de un tramo que hay que recorrer para que, al soltar, la cámara siga hasta la otra parada
@@ -19,6 +20,8 @@ const TOUR_PAUSE_MS = 700;
 const TOUR_HOME_MS = 4200;
 // Vuelo directo entre dos paradas que no son vecinas (p. ej. del final al inicio)
 const FLIGHT_MS = 3200;
+// Estado del colapso que reciben las escenas (se reutiliza el mismo objeto)
+const collapseState = {};
 const easeInOut = (k) => (k < 0.5 ? 2 * k * k : 1 - (-2 * k + 2) ** 2 / 2);
 
 /**
@@ -69,9 +72,14 @@ export default function Journey({ stops, navExtra, children }) {
       stale: true,
       // Viajes pendientes de un recorrido completo (ver tour)
       queue: [],
+      // Recorrido completo en curso, y colapso con el que termina: { t0 } (ver collapse.js)
+      touring: false,
+      collapse: null,
       // Lo que reciben las escenas en update(); `shared` les permite pasarse datos (p. ej. el zoom de enfoque)
       state: {
         from: 0, to: 1, t: 0, resting: true, fresh: true, out: 0, rect: null, size: null, now: 0, dt: 0, animate: true, shared: {},
+        // Colapso en curso (ver collapse.js): null, o { sink, stars, hole, flash, gain, over, empty, ui }
+        collapse: null,
         /** Cercanía de la cámara a una parada: 1 en ella, 0 si no es ni el origen ni el destino del viaje. */
         near(stop) {
           return stop === this.from ? 1 - this.t : stop === this.to ? this.t : 0;
@@ -113,6 +121,7 @@ export default function Journey({ stops, navExtra, children }) {
 
     const goTo = (i) => {
       st.queue = [];
+      st.touring = false;
       const m = measure();
       const from = window.scrollY;
       const to = m.top + i * m.leg;
@@ -133,7 +142,14 @@ export default function Journey({ stops, navExtra, children }) {
     /** Empieza el siguiente viaje de la cola (o una pausa en la parada, si `to` es null). */
     const nextInQueue = () => {
       const step = st.queue.shift();
-      if (!step) return;
+      if (!step) {
+        // El recorrido completo termina con el agujero negro tragándoselo todo
+        if (st.touring) {
+          st.touring = false;
+          st.collapse = { t0: performance.now() };
+        }
+        return;
+      }
       if (step.fly != null) {
         flyTo(step.fly, st.lastStop, step.dur);
         return;
@@ -154,6 +170,8 @@ export default function Journey({ stops, navExtra, children }) {
       for (let i = here + 1; i <= last; i++) st.queue.push({ stop: i, dur: TOUR_LEG_MS }, { stop: null, dur: TOUR_PAUSE_MS });
       st.queue.push(here === 1 && last === 1 ? { stop: 0, dur: TOUR_HOME_MS } : { fly: 0, dur: TOUR_HOME_MS });
       st.anim = null;
+      st.touring = true;
+      st.collapse = null;
       nextInQueue();
     };
 
@@ -239,6 +257,16 @@ export default function Journey({ stops, navExtra, children }) {
       s.now = now;
       s.dt = dt;
       s.animate = animate;
+      // Colapso: sólo en la portada; si la cámara se va, se da por terminado
+      if (st.collapse && (!animate || m.raw > 0.02 || now - st.collapse.t0 >= COLLAPSE_END)) st.collapse = null;
+      s.collapse = st.collapse ? collapseAt(now - st.collapse.t0, collapseState) : null;
+      // Durante el colapso también se va la interfaz (menú, telemetría)
+      const ui = s.collapse ? s.collapse.ui : 1;
+      if (ui !== st.ui) {
+        st.ui = ui;
+        root.style.setProperty('--ui', ui.toFixed(3));
+        root.classList.toggle('journey--void', ui < 0.05);
+      }
 
       // Las escenas colocan su contenido (DOM) en cada frame; el canvas se redibuja a 30 fps
       const every = st.scenes.map((scene) => scene.update(s));
@@ -272,6 +300,25 @@ export default function Journey({ stops, navExtra, children }) {
           ctx.drawImage(scene.layer.canvas, at.x + shift.x, at.y + shift.y);
         }
       });
+      // Destello con el que termina el colapso: un fogonazo en el centro del agujero negro
+      const flash = s.collapse ? s.collapse.flash : 0;
+      if (flash > 0.01 && s.shared.flashAt) {
+        const fx = s.shared.flashAt.x * s.size.H + s.size.W / 2;
+        const fy = (s.shared.flashAt.y + 0.5) * s.size.H;
+        const radius = s.size.H * (0.08 + 0.55 * (1 - flash) + 0.25 * flash);
+        const glow = ctx.createRadialGradient(fx, fy, 0, fx, fy, radius);
+        glow.addColorStop(0, `rgb(255 250 240 / ${flash.toFixed(3)})`);
+        glow.addColorStop(0.12, `rgb(255 214 160 / ${(flash * 0.8).toFixed(3)})`);
+        glow.addColorStop(0.4, `rgb(255 150 70 / ${(flash * 0.22).toFixed(3)})`);
+        glow.addColorStop(1, 'rgb(255 140 60 / 0)');
+        ctx.globalCompositeOperation = 'lighter';
+        ctx.fillStyle = glow;
+        ctx.fillRect(0, 0, cv.width, cv.height);
+        // Un rayo horizontal fino, como el destello de una lente
+        ctx.fillStyle = `rgb(255 236 210 / ${(flash * 0.7).toFixed(3)})`;
+        const reach = s.size.W * (0.15 + 0.5 * flash);
+        ctx.fillRect(fx - reach, fy - 1, reach * 2, 2);
+      }
       // Total de caracteres en pantalla en este fotograma (lo muestra la telemetría)
       s.shared.letters = letters;
     };
@@ -341,6 +388,9 @@ export default function Journey({ stops, navExtra, children }) {
       st.anim = null;
       st.flight = null;
       st.queue = [];
+      st.touring = false;
+      // Un gesto durante el colapso no lo deja a medias: salta a cuando la página vuelve a nacer
+      if (st.collapse && performance.now() - st.collapse.t0 < REBIRTH_AT) st.collapse.t0 = performance.now() - REBIRTH_AT;
     };
     // `scrollend` avisa cuando el scroll (y su inercia) ha parado; donde no existe se aproxima con una espera
     const hasScrollEnd = 'onscrollend' in window;
