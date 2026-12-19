@@ -12,6 +12,8 @@ import './Contact.css';
 const TILT_COS = 0.9397;
 const TILT_SIN = 0.342;
 const ORBIT_SPEED = 0.255;
+// Cuánto se frena la órbita mientras se señala un enlace (no se para: se puede seguir con el ratón)
+const HOVER_SLOWDOWN = 0.1;
 const START_ANGLES = [0.4, 3.5416, 1.9708, 5.1124];
 const FLASH_MS = 900;
 // Máximo desplazamiento horizontal de la elipse inclinada, en unidades de su radio mayor
@@ -42,7 +44,7 @@ export default function Contact({ onSelectProject }) {
   const bodyRefs = useRef([]);
   const runRef = useRef(null);
   const sim = useRef(null);
-  if (!sim.current) sim.current = { angles: [...START_ANGLES], flash: [0, 0, 0, 0], centre: { x: 0, y: 0, k: 1, amp: 0 } };
+  if (!sim.current) sim.current = { angles: [...START_ANGLES], flash: [0, 0, 0, 0], centre: { x: 0, y: 0, k: 1, amp: 0 }, speed: 1 };
   const layer = useMemo(
     () => createSceneLayer({ create: createPlanetRenderer, extra: { centre: sim.current.centre } }),
     [],
@@ -132,10 +134,13 @@ export default function Contact({ onSelectProject }) {
       o.style.top = `${(fy * H).toFixed(1)}px`;
       if (arrived < 0.02) return 1;
 
-      // Un enlace señalado (o con el foco del teclado) detiene la órbita para poder pulsarlo
-      const held = bodies.some((el) => el.matches(':hover, :focus-visible'));
+      // Con un enlace señalado la órbita se frena suavemente para poder pulsarlo; con el foco
+      // del teclado se detiene del todo
+      const focused = bodies.some((el) => el.matches(':focus-visible'));
+      const hovered = bodies.some((el) => el.matches(':hover'));
+      s.speed += ((focused ? 0 : hovered ? HOVER_SLOWDOWN : 1) - s.speed) * (animate ? 1 - Math.exp(-dt / 0.28) : 1);
       bodies.forEach((el, i) => {
-        if (animate && !held) s.angles[i] += ORBIT_SPEED * dt;
+        if (animate) s.angles[i] += ORBIT_SPEED * s.speed * dt;
         const a = s.angles[i];
         const u = rx * Math.cos(a);
         const d = Math.sin(a);

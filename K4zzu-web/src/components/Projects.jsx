@@ -4,6 +4,7 @@ import { createSceneLayer } from '../lib/sceneLayer.js';
 import { clamp01, easeInOutCubic, lerp, ramp } from '../lib/scene.js';
 import { useJourney, useJourneyScene } from '../hooks/useJourney.js';
 import { useMotion } from '../hooks/useMotion.js';
+import { pointer } from '../lib/pointer.js';
 import { PROJECTS } from '../data/content.js';
 import './Projects.css';
 
@@ -24,6 +25,8 @@ const HOVER_SLOWDOWN = 0.12;
 // Al elegir un astro sus caracteres estallan un instante: fuerza, y radio respecto al del astro
 const BURST_FORCE = 28;
 const BURST_REACH = 2.1;
+// Margen (px) alrededor del sistema de fondo en el que el ratón lo devuelve al ritmo normal de dibujo
+const WAKE_MARGIN = 220;
 // Duración (ms) del vuelo de la cámara hasta un astro, y de un astro a otro
 const FLY_MS = 1150;
 const HOP_MS = 950;
@@ -61,6 +64,7 @@ export default function Projects({ selected, onSelect }) {
       focusOn: false,
       focusIdx: 0,
       hover: -1,
+      awakeUntil: 0,
       // Factor de velocidad de las órbitas (1 = normal); baja suavemente al señalar un astro
       speed: 1,
       // Zona de pantalla donde el ratón puede dispersar también astros y órbitas (ver update)
@@ -300,8 +304,12 @@ export default function Projects({ selected, onSelect }) {
         const by = Math.min(gy + focusR + 30, g.top - b.top + g.height - 40);
         back.style.transform = `translate(${gx.toFixed(1)}px, ${by.toFixed(1)}px) translate(-50%, 0)`;
       }
-      // De fondo y en reposo (parada de contacto) basta con redibujarlo de vez en cuando
-      return cam > 1.995 ? 3 : 1;
+      // De fondo y en reposo (parada de contacto) basta con redibujarlo de vez en cuando;
+      // si el ratón anda cerca, a ritmo normal para que la dispersión se vea fluida
+      const sunX = b.left + (cx - anchor.x) * z + sx;
+      const sunY = b.top + (cy - anchor.y) * z + sy0;
+      if (Math.hypot(pointer.x - sunX, pointer.y - sunY) < R * z + WAKE_MARGIN) s.awakeUntil = now + 1500;
+      return cam > 1.995 && now > s.awakeUntil ? 3 : 1;
     },
   });
 
