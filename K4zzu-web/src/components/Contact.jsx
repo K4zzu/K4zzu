@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPlanetRenderer } from '../lib/renderers/planet.js';
 import { createSceneLayer } from '../lib/sceneLayer.js';
-import { BACKGROUND_EVERY, onStage, placeShortcut, ramp } from '../lib/scene.js';
+import { boxWithin, onStage, placeShortcut, ramp } from '../lib/scene.js';
 import { useJourney, useJourneyScene } from '../hooks/useJourney.js';
 import { useI18n } from '../hooks/useI18n.js';
 import { PROFILE, SOCIAL } from '../data/content.js';
@@ -50,7 +50,7 @@ export default function Contact({ onSelectProject }) {
   const bodyRefs = useRef([]);
   const runRef = useRef(null);
   const sim = useRef(null);
-  if (!sim.current) sim.current = { angles: [...START_ANGLES], flash: [0, 0, 0, 0], centre: { x: 0, y: 0, k: 1, amp: 0 }, speed: 1 };
+  if (!sim.current) sim.current = { angles: [...START_ANGLES], flash: [0, 0, 0, 0], centre: { x: 0, y: 0, k: 1, amp: 0 }, speed: 1, boxes: null };
   const layer = useMemo(
     () => createSceneLayer({ create: createPlanetRenderer, extra: { centre: sim.current.centre } }),
     [],
@@ -93,10 +93,18 @@ export default function Contact({ onSelectProject }) {
       const zone = zoneRef.current;
       const H = b.height;
       let fx, fy, pr, rx;
+      // (medidas relativas al escenario; sólo se repiten cuando cambia la maquetación)
+      if (journeyState.fresh || !s.boxes) {
+        const term = termRef.current && boxWithin(termRef.current, b);
+        s.boxes = {
+          termRight: term ? Math.max(0, term.left + term.width) : 0,
+          zone: zone && boxWithin(zone, b),
+          widestLink: Math.max(0, ...bodies.map((el) => el.offsetWidth)),
+        };
+      }
       if (b.width >= NARROW || !zone) {
         // En pantallas anchas el planeta ocupa la franja libre a la derecha de la terminal
-        const term = termRef.current;
-        const L = term ? Math.max(0, term.getBoundingClientRect().right - b.left) : 0;
+        const L = s.boxes.termRight;
         const F = b.width - L;
         fx = (L + F / 2) / b.width;
         fy = 0.5;
@@ -106,10 +114,10 @@ export default function Contact({ onSelectProject }) {
       } else {
         // En móvil el planeta tiene su propia zona entre el título y la terminal, y la órbita
         // se ajusta para que el enlace más ancho no se salga por los lados.
-        const z = zone.getBoundingClientRect();
+        const z = s.boxes.zone;
         fx = 0.5;
-        fy = (z.top - b.top + z.height / 2) / H;
-        const pillHalf = Math.max(0, ...bodies.map((el) => el.offsetWidth)) * 0.54;
+        fy = (z.top + z.height / 2) / H;
+        const pillHalf = s.boxes.widestLink * 0.54;
         rx = Math.max(60, (b.width / 2 - pillHalf - 8) / ORBIT_X_EXTENT);
         pr = Math.max(20, Math.min(rx / 1.95, z.height * 0.32));
       }
@@ -143,7 +151,10 @@ export default function Contact({ onSelectProject }) {
       const far = p < 0.1;
       placeShortcut(shortcutRef.current, px, py, size * 1.6, far && (shared.reveal ?? 1) > 0.5);
       if (far && !onStage(b, px, py, size * 2)) return 0;
-      const resting = far && journeyState.resting;
+      // De fondo y con la cámara parada se dibuja en una ventana pequeña, sólo de su tamaño
+      // (si esta capa pinta el cielo necesita la pantalla entera)
+      const small = far && journeyState.resting && layer.opts.stars === false;
+      layer.box = small ? { x: seen.x, y: seen.y, r: (size * 2.3) / H } : null;
 
       // Los enlaces sociales orbitan el planeta; aparecen al llegar
       const arrived = ramp(0.85, 1, p);
@@ -152,7 +163,7 @@ export default function Contact({ onSelectProject }) {
       o.style.pointerEvents = arrived < 0.6 ? 'none' : 'auto';
       o.style.left = `${(b.width / 2 + seen.x * H).toFixed(1)}px`;
       o.style.top = `${(H / 2 + seen.y * H).toFixed(1)}px`;
-      if (arrived < 0.02) return resting ? BACKGROUND_EVERY : 1;
+      if (arrived < 0.02) return 1;
 
       // Con un enlace señalado la órbita se frena suavemente para poder pulsarlo; con el foco
       // del teclado se detiene del todo

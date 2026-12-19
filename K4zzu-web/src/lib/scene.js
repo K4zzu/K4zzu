@@ -12,9 +12,6 @@ export function sceneSize(width, height) {
   return { W: Math.max(60, Math.min(400, cols)) * 7 + 2, H };
 }
 
-/** Un astro de fondo, con la cámara parada, se redibuja uno de cada tantos fotogramas. */
-export const BACKGROUND_EVERY = 4;
-
 /** Limita una tarea a `fps` fotogramas por segundo dentro de un bucle rAF más rápido. */
 export function frameGate(fps = 30) {
   const interval = 1000 / fps;
@@ -43,6 +40,15 @@ export function placeShortcut(el, x, y, radius, show) {
   const d = Math.max(44, radius * 2);
   el.style.inlineSize = el.style.blockSize = `${d.toFixed(0)}px`;
   el.style.transform = `translate(${(x - d / 2).toFixed(1)}px, ${(y - d / 2).toFixed(1)}px)`;
+}
+
+/**
+ * Rectángulo de `el` relativo al escenario (`stage`, el rectángulo del canvas). Las escenas lo guardan
+ * y sólo lo vuelven a medir cuando el escenario avisa de que la maquetación cambió (state.fresh).
+ */
+export function boxWithin(el, stage) {
+  const r = el.getBoundingClientRect();
+  return { left: r.left - stage.left, top: r.top - stage.top, width: r.width, height: r.height };
 }
 
 /**

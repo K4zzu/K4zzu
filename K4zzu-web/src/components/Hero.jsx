@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { createBlackHoleRenderer } from '../lib/renderers/blackHole.js';
 import { createSceneLayer } from '../lib/sceneLayer.js';
-import { BACKGROUND_EVERY, clamp01, onStage, placeShortcut, smooth } from '../lib/scene.js';
+import { clamp01, onStage, placeShortcut, smooth } from '../lib/scene.js';
 import { createSway } from '../lib/sway.js';
 import { listenForShake, requestMotionPermission } from '../lib/shake.js';
 import { BLACK_HOLE, createVoyage } from '../lib/voyage.js';
@@ -136,9 +136,17 @@ export default function Hero() {
       // Detrás de la cámara o fuera de la vista no se dibuja (salvo que esta capa pinte el cielo)
       const inView = !behind && onStage(rect, orbit.cx - rect.left, orbit.cy - rect.top, DISC_HALF_WIDTH * scale * rect.height);
       if (!inView && (shared.topOrder ?? 0) > 0) return 0;
-      // De fondo y con la cámara parada basta con redibujarlo de vez en cuando
       const resting = p > 0.995 && journeyState.resting;
-      return resting && !zooming ? BACKGROUND_EVERY : 1;
+      // Al llegar a otra parada la órbita se restablece: de vuelta en la portada, el agujero negro
+      // está en su posición original
+      if (resting && (orbit.yaw || orbit.pitch || orbit.yawNow || orbit.pitchNow)) {
+        orbit.yaw = orbit.pitch = orbit.yawNow = orbit.pitchNow = 0;
+      }
+      // De fondo y con la cámara parada se dibuja en una ventana pequeña, sólo de su tamaño
+      // (si esta capa pinta el cielo necesita la pantalla entera)
+      const small = resting && !zooming && layer.opts.stars === false;
+      layer.box = small ? { x, y, r: DISC_HALF_WIDTH * scale * 1.15 } : null;
+      return 1;
     },
   });
 

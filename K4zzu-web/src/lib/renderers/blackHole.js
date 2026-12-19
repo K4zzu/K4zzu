@@ -27,7 +27,10 @@ export function createBlackHoleRenderer(cv, opts) {
     const X = new Float32Array(N), Y = new Float32Array(N), HC = new Uint16Array(N), HS = new Float32Array(N), HD = new Float32Array(N), SP = new Float32Array(N);
     for (let r = 0; r < ROWS; r++) for (let c = 0; c < COLS; c++) {
       const i = r * COLS + c;
-      X[i] = ((c + 0.5) / COLS - 0.5) * (W / H); Y[i] = (r + 0.5) / ROWS - 0.5;
+      // opts().window (optional): this canvas is only a window (left, top, in px) onto a larger scene of fullW x fullH
+      const win = opts().window;
+      X[i] = win ? (win.left + OX + (c + 0.5) * CW - win.fullW / 2) / win.fullH : ((c + 0.5) / COLS - 0.5) * (W / H);
+      Y[i] = win ? (win.top + OY + (r + 0.5) * CH - win.fullH / 2) / win.fullH : (r + 0.5) / ROWS - 0.5;
       HC[i] = floor(hash(i, 1) * 997); HS[i] = hash(i, 2); HD[i] = hash(i, 3); SP[i] = hash(i, 4) * TAU;
     }
 
@@ -92,7 +95,8 @@ export function createBlackHoleRenderer(cv, opts) {
 
     const render = () => {
       const t = frame / FPS, trail = opts().trail ?? 0.4;
-      for (let i = 0; i < D.length; i += 4) { D[i] *= trail; D[i + 1] *= trail; D[i + 2] *= trail; }
+      // fade the previous frame (the trail); most of the canvas is black, and black needs no fading
+      for (let i = 0; i < D.length; i += 4) { if (D[i] | D[i + 1] | D[i + 2]) { D[i] *= trail; D[i + 1] *= trail; D[i + 2] *= trail; } }
       const dt = t - TF, cam = dt > 0 ? ss(0, 2.6, dt) : 0, zoom = 1 + 0.28 * cam;
       // view.tilt / view.inc (optional) let the viewer orbit: roll of the disc on screen and how face-on it is seen
       const orb = opts().view || {}, CA = cos(TILT + (orb.tilt || 0)), SA = sin(TILT + (orb.tilt || 0));

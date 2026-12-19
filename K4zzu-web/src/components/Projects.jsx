@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createSystemRenderer } from '../lib/renderers/system.js';
 import { createSceneLayer } from '../lib/sceneLayer.js';
-import { BACKGROUND_EVERY, clamp01, easeInOutCubic, lerp, onStage, placeShortcut, ramp } from '../lib/scene.js';
+import { boxWithin, clamp01, easeInOutCubic, lerp, onStage, placeShortcut, ramp } from '../lib/scene.js';
 import { useJourney, useJourneyScene } from '../hooks/useJourney.js';
 import { useI18n } from '../hooks/useI18n.js';
 import { pick } from '../i18n/strings.js';
@@ -60,6 +60,8 @@ export default function Projects({ selected, onSelect }) {
       focusOn: false,
       focusIdx: 0,
       hover: -1,
+      // Medidas de la maquetación en caché (ver update)
+      boxes: null,
       // Factor de velocidad de las órbitas (1 = normal); baja suavemente al señalar un astro
       speed: 1,
     };
@@ -76,6 +78,7 @@ export default function Projects({ selected, onSelect }) {
       s.focusIdx = i;
       onSelect(i);
       setFocused(true);
+      journey.invalidate();
       journey.repaint();
     },
     [onSelect, journey],
@@ -129,17 +132,21 @@ export default function Projects({ selected, onSelect }) {
       // Con un astro en primer plano, un scroll corto sólo devuelve a la vista del sistema
       if (s.focusOn) shared.holdUntil = now + 1500;
       // Geometría en px del escenario: zona del sistema y zona donde queda el astro enfocado
-      const q = sp.getBoundingClientRect();
-      let g = fo.getBoundingClientRect();
-      if (narrow && panelWrapRef.current) {
-        // En móvil el astro ocupa todo lo que queda entre el menú y el panel
-        const top = b.top + 56;
-        g = { left: b.left, width: b.width, top, height: Math.max(120, panelWrapRef.current.getBoundingClientRect().top - top) };
+      // (medidas relativas al escenario; sólo se repiten cuando cambia la maquetación)
+      if (journeyState.fresh || !s.boxes) {
+        let focusBox = boxWithin(fo, b);
+        if (narrow && panelWrapRef.current) {
+          // En móvil el astro ocupa todo lo que queda entre el menú y el panel
+          focusBox = { left: 0, width: b.width, top: 56, height: Math.max(120, boxWithin(panelWrapRef.current, b).top - 56) };
+        }
+        s.boxes = { space: boxWithin(sp, b), focus: focusBox };
       }
-      const cx = q.left - b.left + q.width / 2;
-      const cy = q.top - b.top + q.height / 2;
-      const gx = g.left - b.left + g.width / 2;
-      const gy = g.top - b.top + g.height / 2;
+      const q = s.boxes.space;
+      const g = s.boxes.focus;
+      const cx = q.left + q.width / 2;
+      const cy = q.top + q.height / 2;
+      const gx = g.left + g.width / 2;
+      const gy = g.top + g.height / 2;
       const H = b.height;
       const R = Math.max(70, Math.min(q.width / 2 - 30, (q.height / 2 - 50) / 0.49));
       // En móvil el sistema es pequeño (lo limita el ancho): astros algo más grandes para que se lean
@@ -270,7 +277,7 @@ export default function Projects({ selected, onSelect }) {
 
       const back = backRef.current;
       if (back) {
-        const by = Math.min(gy + focusR + 30, g.top - b.top + g.height - 40);
+        const by = Math.min(gy + focusR + 30, g.top + g.height - 40);
         back.style.transform = `translate(${gx.toFixed(1)}px, ${by.toFixed(1)}px) translate(-50%, 0)`;
       }
       const sunX = b.left + (cx - anchor.x) * z + sx;
@@ -282,9 +289,11 @@ export default function Projects({ selected, onSelect }) {
       placeShortcut(shortcutRef.current, sunX - b.left, sunY - b.top, R * z, away && (shared.reveal ?? 1) > 0.5);
       // Fuera de la vista no se dibuja
       if (away && !onStage(b, sunX - b.left, sunY - b.top, R * z * 1.1)) return 0;
-      // De fondo y con la cámara parada basta con redibujarlo de vez en cuando
-      const resting = away && journeyState.resting;
-      return resting ? BACKGROUND_EVERY : 1;
+      // De fondo y con la cámara parada se dibuja en una ventana pequeña, sólo de su tamaño
+      // (si esta capa pinta el cielo necesita la pantalla entera)
+      const small = away && journeyState.resting && layer.opts.stars === false;
+      layer.box = small ? { x: layer.anchor.x, y: layer.anchor.y, r: (R * z * 1.2) / H } : null;
+      return 1;
     },
   });
 

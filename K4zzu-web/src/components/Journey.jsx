@@ -60,11 +60,17 @@ export default function Journey({ stops, navExtra, children }) {
       anim: null,
       // Vuelo directo en curso: { from, to, t0, dur }
       flight: null,
+      // Medidas en caché (ver frame): rectángulo del canvas y posición de la pista
+      rect: null,
+      track: null,
+      frames: 0,
+      dirty: true,
+      stale: true,
       // Viajes pendientes de un recorrido completo (ver tour)
       queue: [],
       // Lo que reciben las escenas en update(); `shared` les permite pasarse datos (p. ej. el zoom de enfoque)
       state: {
-        from: 0, to: 1, t: 0, resting: true, out: 0, rect: null, size: null, now: 0, dt: 0, animate: true, shared: {},
+        from: 0, to: 1, t: 0, resting: true, fresh: true, out: 0, rect: null, size: null, now: 0, dt: 0, animate: true, shared: {},
         /** Cercanía de la cámara a una parada: 1 en ella, 0 si no es ni el origen ni el destino del viaje. */
         near(stop) {
           return stop === this.from ? 1 - this.t : stop === this.to ? this.t : 0;
@@ -79,10 +85,17 @@ export default function Journey({ stops, navExtra, children }) {
 
     /** Dónde está el scroll respecto a la pista: `raw` en paradas, `out` en px más allá de la última. */
     const measure = () => {
-      const root = rootRef.current;
-      const marks = markerRefs.current;
-      const top = root.getBoundingClientRect().top + window.scrollY;
-      const leg = Math.max(1, marks[1].offsetTop - marks[0].offsetTop);
+      // La pista no se mueve dentro del documento: su posición sólo se vuelve a medir cuando
+      // cambia la maquetación (ver `fresh` en frame)
+      if (st.stale || !st.track) {
+        const root = rootRef.current;
+        const marks = markerRefs.current;
+        st.track = {
+          top: root.getBoundingClientRect().top + window.scrollY,
+          leg: Math.max(1, marks[1].offsetTop - marks[0].offsetTop),
+        };
+      }
+      const { top, leg } = st.track;
       const y = window.scrollY - top;
       return { top, leg, raw: Math.max(0, Math.min(last, y / leg)), out: y - leg * last };
     };
@@ -177,6 +190,12 @@ export default function Journey({ stops, navExtra, children }) {
         }
       }
 
+      // Medir la maquetación obliga al navegador a recalcularla, así que no se hace en cada
+      // fotograma: sólo cuando algo cambió (tamaño, idioma, panel) y, por si acaso, dos veces por segundo.
+      // `fresh` avisa a las escenas de que les toca volver a medir.
+      st.frames++;
+      st.stale = st.dirty || !st.rect || st.frames % 30 === 0;
+      st.dirty = false;
       const m = measure();
       const dt = Math.min(0.1, (now - (st.lastT || now)) / 1000);
       st.lastT = now;
@@ -190,9 +209,11 @@ export default function Journey({ stops, navExtra, children }) {
         st.lastY = window.scrollY;
       }
 
-      const rect = cv.getBoundingClientRect();
+      if (st.stale) st.rect = cv.getBoundingClientRect();
+      const rect = st.rect;
       if (rect.height < 10) return;
       const s = st.state;
+      s.fresh = st.stale;
       if (st.flight && animate) {
         const f = st.flight;
         const k = clamp01((now - f.t0) / f.dur);
@@ -238,7 +259,8 @@ export default function Journey({ stops, navExtra, children }) {
         // La primera capa sustituye el fotograma anterior; las demás se suman quedándose con el píxel más claro
         ctx.globalCompositeOperation = first ? 'copy' : 'lighten';
         const shift = scene.layer.shift(s.size);
-        ctx.drawImage(scene.layer.canvas, shift.x, shift.y);
+        const at = scene.layer.offset;
+        ctx.drawImage(scene.layer.canvas, at.x + shift.x, at.y + shift.y);
         first = false;
       });
     };
@@ -253,6 +275,10 @@ export default function Journey({ stops, navExtra, children }) {
       },
       goTo,
       tour,
+      /** Avisa de que la maquetación ha cambiado: las escenas volverán a medir en el próximo fotograma. */
+      invalidate() {
+        st.dirty = true;
+      },
       /** Con movimiento reducido no hay bucle: las escenas piden un redibujado cuando cambian. */
       repaint() {
         if (pausedRef.current) requestAnimationFrame((now) => frame(now, false));
@@ -270,6 +296,17 @@ export default function Journey({ stops, navExtra, children }) {
     step: (now) => api.frame(now, true),
     still: () => api.frame(performance.now(), false),
   });
+
+  // Cualquier cambio de tamaño obliga a volver a medir
+  useEffect(() => {
+    const observer = new ResizeObserver(() => api.invalidate());
+    observer.observe(rootRef.current);
+    window.addEventListener('resize', api.invalidate);
+    return () => {
+      observer.disconnect();
+      window.removeEventListener('resize', api.invalidate);
+    };
+  }, [api]);
 
   useEffect(() => {
     const st = stRef.current;

@@ -1,7 +1,7 @@
 import { useMemo, useRef } from 'react';
 import { createWorldRenderer } from '../lib/renderers/world.js';
 import { createSceneLayer } from '../lib/sceneLayer.js';
-import { BACKGROUND_EVERY, onStage, placeShortcut, ramp } from '../lib/scene.js';
+import { boxWithin, onStage, placeShortcut, ramp } from '../lib/scene.js';
 import { useJourney, useJourneyScene } from '../hooks/useJourney.js';
 import { useI18n } from '../hooks/useI18n.js';
 import { pick } from '../i18n/strings.js';
@@ -24,7 +24,7 @@ export default function About() {
   const copyRef = useRef(null);
   const zoneRef = useRef(null);
   const shortcutRef = useRef(null);
-  const sim = useRef({ centre: { x: 0, y: 0, k: 1, amp: 0 } }).current;
+  const sim = useRef({ centre: { x: 0, y: 0, k: 1, amp: 0 }, zone: null }).current;
   const layer = useMemo(() => createSceneLayer({ create: createWorldRenderer, extra: { centre: sim.centre } }), [sim]);
 
   useJourneyScene({
@@ -41,12 +41,14 @@ export default function About() {
       if (copyRef.current) copyRef.current.style.opacity = ramp(0.72, 0.97, p).toFixed(3);
 
       // El mundo ocupa el centro de su zona (a la izquierda del texto; en móvil, encima)
-      const z = zone.getBoundingClientRect();
+      // (medida relativa al escenario; sólo se repite cuando cambia la maquetación)
+      if (journeyState.fresh || !sim.zone) sim.zone = boxWithin(zone, b);
+      const z = sim.zone;
       const H = b.height;
       const radius = Math.max(60, Math.min(z.width * 0.44, z.height * 0.42));
       // La cámara del viaje necesita saber dónde queda en pantalla (unidades de alto, 0 = centro)
-      (shared.world ??= { x: 0, y: 0 }).x = (z.left - b.left + z.width / 2 - b.width / 2) / H;
-      shared.world.y = (z.top - b.top + z.height / 2) / H - 0.5;
+      (shared.world ??= { x: 0, y: 0 }).x = (z.left + z.width / 2 - b.width / 2) / H;
+      shared.world.y = (z.top + z.height / 2) / H - 0.5;
 
       // El mundo visto por la cámara del viaje; hasta que no lo tiene delante no se dibuja
       const seen = shared.worldSeen;
@@ -74,8 +76,11 @@ export default function About() {
       placeShortcut(shortcutRef.current, sx, sy, radius * scale * 1.3, far && (shared.reveal ?? 1) > 0.5);
       // Fuera de la vista no se dibuja
       if (far && !onStage(b, sx, sy, radius * scale * 2)) return 0;
-      const resting = far && journeyState.resting;
-      return resting ? BACKGROUND_EVERY : 1;
+      // De fondo y con la cámara parada se dibuja en una ventana pequeña, sólo de su tamaño
+      // (si esta capa pinta el cielo necesita la pantalla entera)
+      const small = far && journeyState.resting && layer.opts.stars === false;
+      layer.box = small ? { x: seen.x, y: seen.y, r: (radius * scale * 1.9) / H } : null;
+      return 1;
     },
   });
 
