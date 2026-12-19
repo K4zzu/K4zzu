@@ -3,12 +3,10 @@ import { well } from '../lib/gravityWell.js';
 
 // Tiempo con el ratón quieto antes de que el agujero negro empiece a atraer el cursor (ms)
 const IDLE_MS = 2500;
-// Hasta dónde llega la atracción, en radios de la sombra; más lejos el cursor no se mueve
-const REACH = 5;
-// Velocidad de caída (px/s) y cuánto se desvía de lado respecto a lo que cae: cae casi recto,
-// con una curva leve
-const FALL_SPEED = 20;
-const SIDEWAYS = 0.22;
+// Aceleración de la caída (px/s²): una parte fija, que llega a toda la pantalla, y otra que crece
+// con el inverso del cuadrado de la distancia (vale NEAR_PULL en el borde de la sombra)
+const FAR_PULL = 45;
+const NEAR_PULL = 900;
 // Cuánto se estira hacia el agujero negro al llegar a la sombra
 const STRETCH = 1.6;
 // Dentro de la sombra el cursor se encoge y se apaga; a esta fracción del radio ha desaparecido
@@ -22,7 +20,8 @@ const ESCAPE = 0.28;
  * Los campos de texto conservan su cursor nativo (ver global.css).
  *
  * En la portada, si el ratón lleva un rato quieto cerca del agujero negro, el cursor dibujado cae
- * hacia él, cada vez más rápido y estirándose, y desaparece en la sombra. Es sólo el dibujo:
+ * hacia él en línea recta desde cualquier punto de la pantalla, cada vez más rápido y estirándose,
+ * y desaparece en la sombra. Es sólo el dibujo:
  * el puntero real no se mueve, y al mover el ratón (o pulsar) el cursor vuelve a su sitio.
  */
 export default function CustomCursor() {
@@ -42,6 +41,8 @@ export default function CustomCursor() {
     let idleTimer = 0;
     let raf = 0;
     let last = 0;
+    // Velocidad de caída actual (px/s)
+    let speed = 0;
 
     // angle y stretch: hacia dónde y cuánto se estira (la marea del agujero negro)
     const place = (scale = 1, glow = 0, angle = 0, stretch = 0) => {
@@ -84,24 +85,20 @@ export default function CustomCursor() {
       const dx = drawn.x - well.x;
       const dy = drawn.y - well.y;
       const d = Math.hypot(dx, dy) || 1;
-      const reach = well.r * REACH;
-      if (d < reach) {
-        // La atracción crece con el inverso del cuadrado de la distancia y es nula en el borde del alcance
-        const fall = FALL_SPEED * ((reach / d) ** 2 - 1);
-        const nd = Math.max(well.r * SWALLOWED_AT, d - fall * dt);
-        const angle = Math.atan2(dy, dx) + ((fall * SIDEWAYS) / d) * dt;
-        drawn.x = well.x + Math.cos(angle) * nd;
-        drawn.y = well.y + Math.sin(angle) * nd;
-        // Dentro de la sombra se encoge y se apaga
-        const inside = Math.min(1, Math.max(0, (nd / well.r - SWALLOWED_AT) / (1 - SWALLOWED_AT)));
-        dot.style.opacity = inside;
-        const close = Math.min(1, Math.max(0, (well.r * 2.6 - nd) / (well.r * 1.6)));
-        place(0.35 + 0.65 * inside, close, angle, STRETCH * close * close);
-        // Tragado: ahí se queda hasta que se mueva el ratón
-        if (inside <= 0) {
-          mode = 'gone';
-          return;
-        }
+      // Cae en línea recta: la velocidad se acumula, y acelera más cuanto más cerca está
+      speed += (FAR_PULL + NEAR_PULL * (well.r / d) ** 2) * dt;
+      const nd = Math.max(well.r * SWALLOWED_AT, d - speed * dt);
+      drawn.x = well.x + (dx / d) * nd;
+      drawn.y = well.y + (dy / d) * nd;
+      // Dentro de la sombra se encoge y se apaga
+      const inside = Math.min(1, Math.max(0, (nd / well.r - SWALLOWED_AT) / (1 - SWALLOWED_AT)));
+      dot.style.opacity = inside;
+      const close = Math.min(1, Math.max(0, (well.r * 2.6 - nd) / (well.r * 1.6)));
+      place(0.35 + 0.65 * inside, close, Math.atan2(dy, dx), STRETCH * close * close);
+      // Tragado: ahí se queda hasta que se mueva el ratón
+      if (inside <= 0) {
+        mode = 'gone';
+        return;
       }
       raf = requestAnimationFrame(step);
     };
@@ -120,6 +117,7 @@ export default function CustomCursor() {
         return;
       }
       mode = 'fall';
+      speed = 0;
       run();
     };
 

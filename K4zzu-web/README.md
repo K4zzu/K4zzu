@@ -41,8 +41,8 @@ el scroll a medio tramo, la cámara completa el viaje.
 - El agujero negro tapa lo que queda detrás de su centro y deforma lo que pasa cerca (lente gravitatoria).
 - Abajo a la izquierda (en pantallas anchas) hay una telemetría con datos reales: la órbita de la
   cámara, el siguiente destino y su distancia, y cuántos caracteres hay en pantalla.
-- En la portada, si el ratón lleva unos segundos quieto cerca del agujero negro, el cursor cae
-  hacia él en espiral y desaparece en la sombra; al mover el ratón vuelve a su sitio.
+- En la portada, si el ratón lleva unos segundos quieto, el cursor cae
+  hacia él en línea recta y desaparece en la sombra; al mover el ratón vuelve a su sitio.
 - Agitar el móvil (o el comando `tour` de la terminal) lanza un recorrido por todas las paradas
   que termina en el inicio.
 - Con «reducir movimiento» activado no hay viaje ni balanceo: la escena salta de parada en parada.
