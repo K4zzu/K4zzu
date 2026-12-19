@@ -26,12 +26,24 @@ No hace falta para publicar en `https://k4zzu.github.io/K4zzu/`. Sólo si cambia
 ## Cómo funciona
 
 Toda la página es un único escenario: un `<canvas>` fijo a pantalla completa y una pista de scroll
-más alta que la pantalla. La posición del scroll mueve una **cámara** por un espacio 3D con tres
-paradas (agujero negro → sistema de proyectos → planeta de contacto). Al soltar el scroll a medio
-tramo, la cámara completa el viaje. En el sistema, al elegir un astro la cámara vuela hasta él y
-aparece su panel.
+más alta que la pantalla. La posición del scroll mueve una **cámara** por un espacio 3D con cuatro
+paradas (agujero negro → sistema de proyectos → mundo «sobre mí» → planeta de contacto). Al soltar
+el scroll a medio tramo, la cámara completa el viaje.
 
-Con «reducir movimiento» activado no hay viaje: la escena salta de una parada a otra.
+- En el sistema, al elegir un astro la cámara vuela hasta él y aparece su panel, con una captura
+  del proyecto que se puede ampliar.
+- Un astro que se ve a lo lejos es un atajo: al pulsarlo la cámara viaja hasta él.
+- Mover el ratón (o inclinar el móvil) desplaza un poco la cámara, lo que da profundidad.
+- Con «reducir movimiento» activado no hay viaje ni balanceo: la escena salta de parada en parada.
+
+## Contenido e idiomas
+
+- `src/data/content.js`: proyectos, «sobre mí», redes y saludos. Los textos van en inglés y español
+  (`{ en, es }`). Cada proyecto admite `preview` (captura en `public/previews/`) y `role` (tu papel);
+  si `role` está vacío no se muestra.
+- `src/i18n/strings.js`: textos de la interfaz en los dos idiomas.
+- El HTML pre-renderizado está en inglés. Al cargar se usa el idioma elegido antes o, si no hay
+  elección, español cuando el navegador está en español. El botón EN / ES del menú lo cambia.
 
 ## Estructura
 
@@ -40,22 +52,26 @@ src/
   App.jsx                 paradas del viaje y composición
   entry-client.jsx        hidrata el HTML pre-renderizado (o monta en dev)
   entry-server.jsx        renderToString para el pre-render
-  data/content.js         proyectos, redes y saludos (editar aquí el contenido)
+  data/content.js         contenido bilingüe
+  i18n/strings.js         textos de la interfaz
   components/
     Journey.jsx           el escenario: lee el scroll, mueve la cámara y mezcla las capas
-    Hero.jsx              parada 0 · agujero negro; lleva la cámara 3D y las estrellas
-    Projects.jsx          parada 1 · sistema de proyectos y vuelo a cada astro
-    Contact.jsx           parada 2 · planeta de contacto, enlaces en órbita y terminal
-    Typewriter, Terminal, Clock, CustomCursor, MotionProvider
+    Hero.jsx              parada 0 · agujero negro; lleva la cámara 3D, el balanceo y las estrellas
+    Projects.jsx          parada 1 · sistema de proyectos, vuelo a cada astro y capturas
+    About.jsx             parada 2 · mundo «sobre mí»
+    Contact.jsx           parada 3 · planeta de contacto, enlaces en órbita y terminal
+    Typewriter, Terminal, Clock, CustomCursor, MotionProvider, I18nProvider
   hooks/
     useJourney.js         registro de escenas en el escenario
     useAnimationLoop.js   rAF que se pausa fuera de pantalla
     useMotion.js          preferencia de movimiento reducido
+    useI18n.js            idioma actual
   lib/
     voyage.js             recorrido y proyección de la cámara 3D
     starfield.js          estrellas con profundidad
+    sway.js               balanceo de la cámara con el ratón o la inclinación del móvil
     sceneLayer.js         una capa = un renderer ASCII en su propio canvas
-    renderers/            blackHole.js, system.js, planet.js (portados del diseño)
+    renderers/            blackHole.js, system.js, planet.js (portados del diseño) y world.js
     pointer.js, scene.js  puntero compartido y utilidades
 scripts/prerender.js      inyecta el HTML renderizado en ../docs/index.html
 ```

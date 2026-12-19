@@ -1,0 +1,75 @@
+/* Capa «sobre mí» sobre el escenario: el mundo a la izquierda y el texto a la derecha */
+.about .container {
+  max-inline-size: 1200px;
+}
+
+.about__copy {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding-block: 64px 28px;
+}
+
+.about__body {
+  flex: 1;
+  min-block-size: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 480px);
+  align-items: center;
+  gap: 24px;
+}
+
+.about__zone {
+  align-self: stretch;
+}
+
+.about__panel {
+  max-block-size: 100%;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: var(--line-soft) transparent;
+}
+
+.about__list {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  margin: 0;
+  padding: 16px 18px 18px;
+
+  dt {
+    color: var(--green);
+    font-size: 0.8125rem;
+  }
+
+  dd {
+    margin: 4px 0 0;
+    text-wrap: pretty;
+  }
+}
+
+/* Móvil: título → mundo → texto */
+@media (width < 760px) {
+  .about__copy {
+    gap: 8px;
+    padding-block-end: 16px;
+  }
+
+  .about__body {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(150px, 1fr) auto;
+    gap: 12px;
+  }
+
+  .about__panel {
+    max-block-size: 52svh;
+  }
+
+  .about__list {
+    gap: 10px;
+    padding: 12px 14px 14px;
+  }
+}

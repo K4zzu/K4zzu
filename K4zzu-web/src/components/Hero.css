@@ -128,7 +128,21 @@
   color: var(--muted);
   opacity: 0.75;
 
-  @media (hover: hover) and (pointer: fine) {
+  @media (hover: hover) and (pointer: fine) and (width >= 900px) {
     display: block;
   }
+}
+
+/* iOS: la inclinación del móvil necesita permiso, que sólo se puede pedir desde un toque */
+.hero__tilt {
+  pointer-events: auto;
+  position: absolute;
+  inset-block-end: 16px;
+  inset-inline-end: 16px;
+  min-block-size: 32px;
+  padding: 4px 10px;
+  border: 1px solid var(--line-soft);
+  background: rgb(0 0 0 / 0.6);
+  color: var(--muted);
+  font-size: 0.75rem;
 }

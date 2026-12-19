@@ -6,7 +6,7 @@
 // cae en cada celda (0 = ninguna) y `g` su forma (0 '.', 1 '*', 2 '+'). Los renderers las pintan.
 
 // Caja del mundo que rodea el recorrido de la cámara: [mín, máx] por eje
-const BOX = { x: [-18, 26], y: [-12, 24], z: [-34, 16] };
+const BOX = { x: [-18, 36], y: [-12, 30], z: [-36, 18] };
 // Distancia a partir de la cual una estrella ya no se ve, y por debajo de la cual tampoco (pasa rozando)
 const FAR_LIMIT = 16;
 const NEAR_LIMIT = 0.35;
@@ -22,7 +22,7 @@ function mulberry32(seed) {
   };
 }
 
-export function createStarfield({ count = 2500, backdrop = 110, seed = 7 } = {}) {
+export function createStarfield({ count = 3600, backdrop = 110, seed = 7 } = {}) {
   const rnd = mulberry32(seed);
   const span = (r) => r[0] + rnd() * (r[1] - r[0]);
   // Estrellas dentro del espacio del viaje

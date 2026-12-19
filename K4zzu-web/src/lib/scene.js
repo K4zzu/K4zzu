@@ -44,6 +44,22 @@ export function frameGate(fps = 30) {
   };
 }
 
+/**
+ * Coloca un «atajo»: el botón invisible que cubre un astro lejano para viajar hasta él con un clic.
+ * (x, y) es el centro en px del escenario y `radius` el radio del astro; con `show` falso se desactiva.
+ */
+export function placeShortcut(el, x, y, radius, show) {
+  if (!el) return;
+  // Un astro que cae fuera del escenario no es un atajo: no se ve
+  const stage = el.closest('.stage');
+  const visible = show && !!stage && x > 0 && y > 0 && x < stage.clientWidth && y < stage.clientHeight;
+  el.hidden = !visible;
+  if (!visible) return;
+  const d = Math.max(44, radius * 2);
+  el.style.inlineSize = el.style.blockSize = `${d.toFixed(0)}px`;
+  el.style.transform = `translate(${(x - d / 2).toFixed(1)}px, ${(y - d / 2).toFixed(1)}px)`;
+}
+
 /** Interpolación suave tipo smoothstep entre 0 y 1. */
 export const smooth = (k) => k * k * (3 - 2 * k);
 

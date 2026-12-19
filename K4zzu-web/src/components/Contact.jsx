@@ -3,6 +3,7 @@ import { createPlanetRenderer } from '../lib/renderers/planet.js';
 import { createSceneLayer } from '../lib/sceneLayer.js';
 import { clamp01, ramp } from '../lib/scene.js';
 import { useJourneyScene } from '../hooks/useJourney.js';
+import { useI18n } from '../hooks/useI18n.js';
 import { PROFILE, SOCIAL } from '../data/content.js';
 import Terminal from './Terminal.jsx';
 import Clock from './Clock.jsx';
@@ -20,6 +21,8 @@ const FLASH_MS = 900;
 const ORBIT_X_EXTENT = Math.hypot(TILT_COS, 0.28 * TILT_SIN);
 // Por debajo de este ancho (px) el planeta se coloca encima de la terminal
 const NARROW = 760;
+// Número de esta parada en el viaje
+const STOP = 3;
 
 async function copyText(text) {
   try {
@@ -32,10 +35,11 @@ async function copyText(text) {
 }
 
 /**
- * Tercera parada: el planeta de contacto, con los enlaces sociales orbitando a su alrededor
+ * Última parada: el planeta de contacto, con los enlaces sociales orbitando a su alrededor
  * y la terminal al lado (en móvil, debajo).
  */
 export default function Contact({ onSelectProject }) {
+  const { t } = useI18n();
   const rootRef = useRef(null);
   const copyRef = useRef(null);
   const orbitRef = useRef(null);
@@ -59,24 +63,24 @@ export default function Contact({ onSelectProject }) {
 
   const copyDiscord = useCallback(async () => {
     const ok = await copyText(PROFILE.discord);
-    setDiscordLabel(ok ? `${PROFILE.discord} · copied` : PROFILE.discord);
+    setDiscordLabel(ok ? `${PROFILE.discord} · ${t.contact.copied}` : PROFILE.discord);
     clearTimeout(labelTimer.current);
     labelTimer.current = setTimeout(() => setDiscordLabel('Discord'), 2200);
     return ok;
-  }, []);
+  }, [t]);
 
   useEffect(() => () => clearTimeout(labelTimer.current), []);
 
   useJourneyScene({
-    order: 2,
+    order: 3,
     layer,
     update: ({ p: cam, rect: b, now, dt, animate, shared }) => {
       const root = rootRef.current;
       const o = orbitRef.current;
       if (!root || !o) return 0;
       const s = sim.current;
-      // Cercanía a esta parada: 0 en el sistema de proyectos, 1 al llegar
-      const p = clamp01(cam - 1);
+      // Cercanía a esta parada: 0 en la parada anterior, 1 al llegar
+      const p = clamp01(cam - STOP + 1);
       const here = p > 0.9;
       root.inert = !here;
       if (copyRef.current) copyRef.current.style.opacity = ramp(0.72, 0.97, p).toFixed(3);
@@ -113,8 +117,7 @@ export default function Contact({ onSelectProject }) {
 
       // El planeta visto por la cámara del viaje; hasta que no lo tiene delante no se dibuja
       const seen = shared.planetSeen;
-      const drawn = !!seen && cam > 1.02 && seen.depth >= 0.3;
-      shared.planetDrawn = drawn;
+      const drawn = !!seen && cam > STOP - 0.98 && seen.depth >= 0.3;
       root.style.visibility = drawn && p > 0.3 ? 'visible' : 'hidden';
       if (!drawn) return 0;
       const c = s.centre;
@@ -122,16 +125,16 @@ export default function Contact({ onSelectProject }) {
       c.y = seen.y;
       c.k = (pr / (0.19 * H)) * Math.min(4, seen.scale);
       c.amp = ramp(0.3, 0.9, seen.depth) * ramp(0.2, 0.45, p);
-      // Esta capa es la de más arriba: pinta ella el cielo para que el planeta tape las estrellas
-      layer.opts.stars = shared.stars || false;
+      // Si ésta es la capa de más arriba en pantalla, pinta ella el cielo (ver Journey)
+      layer.opts.stars = (shared.topOrder === 3 && shared.stars) || false;
 
       // Los enlaces sociales orbitan el planeta; aparecen al llegar
       const arrived = ramp(0.85, 1, p);
       o.style.opacity = arrived.toFixed(2);
       o.style.visibility = arrived < 0.02 ? 'hidden' : 'visible';
       o.style.pointerEvents = arrived < 0.6 ? 'none' : 'auto';
-      o.style.left = `${(fx * b.width).toFixed(1)}px`;
-      o.style.top = `${(fy * H).toFixed(1)}px`;
+      o.style.left = `${(b.width / 2 + seen.x * H).toFixed(1)}px`;
+      o.style.top = `${(H / 2 + seen.y * H).toFixed(1)}px`;
       if (arrived < 0.02) return 1;
 
       // Con un enlace señalado la órbita se frena suavemente para poder pulsarlo; con el foco
@@ -166,13 +169,13 @@ export default function Contact({ onSelectProject }) {
 
   return (
     <section ref={rootRef} className="stage__layer contact" aria-labelledby="contact-title">
-      <ul ref={orbitRef} className="orbit" aria-label="Social profiles">
+      <ul ref={orbitRef} className="orbit" aria-label={t.contact.socials}>
         {SOCIAL.map((s, i) => (
           <li key={s.id}>
             <a ref={setBody(i)} className="orbit__body" href={s.url} target="_blank" rel="noopener noreferrer me">
               <span className="orbit__dot" aria-hidden="true" />
               {s.label}
-              <span className="visually-hidden"> (opens in a new tab)</span>
+              <span className="visually-hidden"> {t.projects.opensNewTab}</span>
             </a>
           </li>
         ))}
@@ -180,7 +183,7 @@ export default function Contact({ onSelectProject }) {
           <button ref={setBody(3)} type="button" className="orbit__body" onClick={() => runRef.current?.('discord')}>
             <span className="orbit__dot" aria-hidden="true" />
             {discordLabel}
-            <span className="visually-hidden"> (copy username)</span>
+            <span className="visually-hidden"> {t.contact.copyUser}</span>
           </button>
         </li>
       </ul>
@@ -188,7 +191,7 @@ export default function Contact({ onSelectProject }) {
       <div ref={copyRef} className="contact__copy">
       <div className="contact__head container">
         <p className="cmd-line"><span className="prompt">$ </span>ping k4zzu</p>
-        <h2 id="contact-title" className="section-title flow-text">Contact me</h2>
+        <h2 id="contact-title" className="section-title flow-text">{t.contact.title}</h2>
       </div>
 
       <div className="contact__body container">
@@ -203,7 +206,7 @@ export default function Contact({ onSelectProject }) {
         />
         <footer className="site-footer">
           <span>K4zzu · <Clock /></span>
-          <span>Built with ASCII, coffee and gravity</span>
+          <span>{t.contact.footer}</span>
         </footer>
       </div>
       </div>

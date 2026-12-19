@@ -108,7 +108,7 @@
   flex: 1;
   min-block-size: 0;
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 400px);
+  grid-template-columns: minmax(0, 1fr) minmax(0, 440px);
   gap: 24px;
 }
 
@@ -336,4 +336,83 @@
     border-color: var(--green-line);
     color: var(--green-hi);
   }
+}
+
+.panel__role {
+  color: var(--text);
+  font-size: 0.8125rem;
+}
+
+/* Captura del proyecto dentro del panel: al pulsarla se abre ampliada */
+.preview {
+  display: block;
+  padding: 0;
+  border: 1px solid var(--line-soft);
+  background: #000;
+  overflow: hidden;
+  transition: border-color 200ms, box-shadow 200ms;
+
+  img {
+    display: block;
+    inline-size: 100%;
+    block-size: auto;
+    aspect-ratio: 16 / 8;
+    object-fit: cover;
+    object-position: top;
+  }
+
+  &:hover,
+  &:focus-visible {
+    border-color: var(--green-line);
+    box-shadow: 0 0 6px oklch(0.78 0.1 150 / 0.7), 0 0 24px oklch(0.78 0.1 150 / 0.4);
+  }
+
+  @media (width < 760px) {
+    img {
+      aspect-ratio: 16 / 7;
+    }
+  }
+}
+
+/* Captura ampliada */
+.zoom {
+  inline-size: min(1100px, 94vw);
+  max-block-size: 92vh;
+  padding: 0;
+  border: 1px solid var(--line);
+  background: #000;
+  color: var(--text);
+
+  img {
+    display: block;
+    inline-size: 100%;
+    block-size: auto;
+  }
+
+  /* Sin esto, hacer scroll sobre el diálogo o su fondo movería la página (y con ella la cámara) */
+  &:modal {
+    overscroll-behavior: contain;
+  }
+
+  &::backdrop {
+    background: rgb(0 0 0 / 0.78);
+    overflow: hidden;
+    overscroll-behavior: contain;
+  }
+}
+
+.zoom__bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 12px;
+  border-block-end: 1px solid var(--line-faint);
+}
+
+.zoom__title {
+  margin: 0;
+  font-size: 0.8125rem;
+  font-weight: 400;
+  color: var(--muted);
 }

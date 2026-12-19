@@ -57,8 +57,46 @@
   a {
     text-decoration: none;
   }
+
+  /* En móvil caben las cuatro paradas y el idioma en una sola línea */
+  @media (width < 760px) {
+    inset-inline: 16px;
+    flex-wrap: nowrap;
+    gap: 12px;
+    font-size: 0.8125rem;
+    white-space: nowrap;
+  }
 }
 
 .stage__canvas {
   user-select: none;
+}
+
+/* Atajo: botón invisible sobre un astro lejano; al pulsarlo la cámara viaja hasta él */
+.stage__shortcut {
+  position: absolute;
+  inset: 0 auto auto 0;
+  z-index: 2;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+
+  &:focus-visible {
+    outline-offset: 0;
+  }
+}
+
+.stage__lang {
+  padding: 2px 8px;
+  border: 1px solid var(--line-soft);
+  background: rgb(0 0 0 / 0.5);
+  color: var(--muted);
+  font-size: 0.75rem;
+  transition: color 200ms, border-color 200ms;
+
+  &:hover {
+    color: var(--green-hi);
+    border-color: var(--green-line);
+  }
 }

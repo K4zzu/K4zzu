@@ -1,5 +1,6 @@
 import { forwardRef, useLayoutEffect, useRef, useState } from 'react';
 import { PROJECTS, SOCIAL } from '../data/content.js';
+import { useI18n } from '../hooks/useI18n.js';
 
 const MAX_LINES = 24;
 const QUICK = ['help', 'projects', 'about', 'github', 'linkedin', 'instagram', 'discord'];
@@ -11,7 +12,9 @@ const openTab = (url) => window.open(url, '_blank', 'noopener,noreferrer');
  * La salida es un role="log" para que los lectores de pantalla anuncien las respuestas.
  */
 const Terminal = forwardRef(function Terminal({ onFlash, onSelectProject, onCopyDiscord, runRef }, ref) {
-  const [lines, setLines] = useState([{ id: 0, p: '', t: 'type a command or click one below. try: help' }]);
+  const { t } = useI18n();
+  // La línea de bienvenida (id 0) se muestra en el idioma actual; el resto queda como se escribió
+  const [lines, setLines] = useState([{ id: 0, p: '', t: '' }]);
   const [cmd, setCmd] = useState('');
   const logRef = useRef(null);
   const nextId = useRef(1);
@@ -40,7 +43,7 @@ const Terminal = forwardRef(function Terminal({ onFlash, onSelectProject, onCopy
       const s = SOCIAL[social];
       onFlash(social);
       openTab(s.url);
-      print(input, [`opening ${s.short} ↗`]);
+      print(input, [t.terminal.opening(s.short)]);
       return;
     }
 
@@ -48,22 +51,18 @@ const Terminal = forwardRef(function Terminal({ onFlash, onSelectProject, onCopy
       case 'discord': {
         onFlash(3);
         const ok = await onCopyDiscord();
-        print(input, [`discord: .k4zu.${ok ? '  (copied to clipboard)' : ''}`]);
+        print(input, [`discord: .k4zu.${ok ? t.terminal.discordCopied : ''}`]);
         return;
       }
       case 'help':
       case 'ls':
-        print(input, ['commands: projects · open <name> · about · github · linkedin · instagram · discord · clear']);
+        print(input, [t.terminal.help]);
         return;
       case 'projects':
-        print(input, [...PROJECTS.map((p, i) => `0${i + 1} ${p.id}`), 'open one with: open <name>']);
+        print(input, [...PROJECTS.map((p, i) => `0${i + 1} ${p.id}`), t.terminal.openOne]);
         return;
       case 'about':
-        print(input, [
-          'Juan Manuel (K4zzu), developer.',
-          'Software + electronics: automation, security, creativity.',
-          'Learning cybersecurity, electronics and networking.',
-        ]);
+        print(input, t.terminal.about);
         return;
       case 'whoami':
         print(input, ['K4zzu — Juan Manuel']);
@@ -78,14 +77,14 @@ const Terminal = forwardRef(function Terminal({ onFlash, onSelectProject, onCopy
       if (p) {
         onSelectProject(PROJECTS.indexOf(p));
         openTab(p.live || p.repo);
-        print(input, [`opening ${p.name} ↗`]);
+        print(input, [t.terminal.opening(p.name)]);
       } else {
-        print(input, ['usage: open moonsite | rinnegan | nutripae | pokedex | qrmaker']);
+        print(input, [t.terminal.usage]);
       }
       return;
     }
 
-    print(input, [`command not found: ${input} — try help`]);
+    print(input, [t.terminal.notFound(input)]);
   };
 
   // Permite que otros controles (el botón Discord en órbita) ejecuten comandos
@@ -104,18 +103,18 @@ const Terminal = forwardRef(function Terminal({ onFlash, onSelectProject, onCopy
         <span>k4zzu@blackhole: ~</span>
         <span>contact</span>
       </div>
-      <div ref={logRef} className="terminal__log" role="log" aria-live="polite" aria-label="Terminal output" tabIndex={0}>
+      <div ref={logRef} className="terminal__log" role="log" aria-live="polite" aria-label={t.terminal.output} tabIndex={0}>
         {lines.map((ln) => (
           <div key={ln.id} className="terminal__line">
             <span className="prompt">{ln.p}</span>
-            {ln.t}
+            {ln.id === 0 ? t.terminal.intro : ln.t}
           </div>
         ))}
       </div>
       <form className="terminal__form" onSubmit={onSubmit}>
         <label htmlFor="terminal-input" className="prompt">
           <span aria-hidden="true">$</span>
-          <span className="visually-hidden">Terminal command</span>
+          <span className="visually-hidden">{t.terminal.label}</span>
         </label>
         <input
           id="terminal-input"
@@ -123,15 +122,15 @@ const Terminal = forwardRef(function Terminal({ onFlash, onSelectProject, onCopy
           type="text"
           value={cmd}
           onChange={(e) => setCmd(e.target.value)}
-          placeholder="type a command…"
+          placeholder={t.terminal.placeholder}
           spellCheck={false}
           autoComplete="off"
           autoCapitalize="off"
           enterKeyHint="go"
         />
-        <button type="submit" className="terminal__run">run</button>
+        <button type="submit" className="terminal__run">{t.terminal.run}</button>
       </form>
-      <div className="terminal__quick" role="group" aria-label="Quick commands">
+      <div className="terminal__quick" role="group" aria-label={t.terminal.quick}>
         {QUICK.map((q) => (
           <button key={q} type="button" className="chip" onClick={() => run(q)}>
             {q}

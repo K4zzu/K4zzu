@@ -23,10 +23,10 @@ const easeInOut = (k) => (k < 0.5 ? 2 * k * k : 1 - (-2 * k + 2) ** 2 / 2);
  * El scroll es el nativo (rueda, dedo, teclado, barra); sólo al soltarlo a medio tramo se completa
  * el viaje hasta la parada que corresponda.
  *
- * @param {{id: string, label?: string}[]} stops  paradas; las que tienen `label` salen en el menú
- * @param {{href: string, label: string}[]} links enlaces del menú a secciones fuera del escenario
+ * @param {{id: string, label: string}[]} stops  paradas, en orden de scroll; todas salen en el menú
+ * @param {React.ReactNode} navExtra  controles adicionales del menú (p. ej. el selector de idioma)
  */
-export default function Journey({ stops, links = [], children }) {
+export default function Journey({ stops, navExtra, children }) {
   const { paused } = useMotion();
   const rootRef = useRef(null);
   const canvasRef = useRef(null);
@@ -141,6 +141,9 @@ export default function Journey({ stops, links = [], children }) {
 
       // Las escenas colocan su contenido (DOM) en cada frame; el canvas se redibuja a 30 fps
       const every = st.scenes.map((scene) => scene.update(s));
+      // La capa de más arriba que se dibuja es la que pinta el cielo (así su astro tapa las estrellas);
+      // las escenas lo leen en el fotograma siguiente
+      s.shared.topOrder = st.scenes.reduce((top, scene, i) => (every[i] ? scene.order : top), -1);
       if (animate && !gate.current(now)) return;
 
       if (cv.width !== s.size.W || cv.height !== s.size.H) {
@@ -279,12 +282,10 @@ export default function Journey({ stops, links = [], children }) {
         <div className="stage">
           <canvas ref={canvasRef} className="scene-canvas stage__canvas" width="1080" height="960" aria-hidden="true" />
           <nav className="stage__nav" aria-label="Main">
-            {stops.map((stop, i) => stop.label && (
+            {stops.map((stop, i) => (
               <a key={stop.id} href={`#${stop.id}`} onClick={travel(i)}>{stop.label}</a>
             ))}
-            {links.map((link) => (
-              <a key={link.href} href={link.href}>{link.label}</a>
-            ))}
+            {navExtra}
           </nav>
           {children}
         </div>

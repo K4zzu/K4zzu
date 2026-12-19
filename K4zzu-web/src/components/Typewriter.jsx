@@ -1,10 +1,11 @@
 import { useEffect, useReducer, useRef } from 'react';
 import { GREETINGS, PROFILE } from '../data/content.js';
 import { useMotion } from '../hooks/useMotion.js';
+import { useI18n } from '../hooks/useI18n.js';
 
 const TICK_MS = 65;
 const START_DELAY_MS = 900;
-const initial = () => ({ phase: 'who', w: 0, wait: 0, user: false, lang: 0, g: 0, m: 0, s: 0, hold: 0 });
+const initial = (lang = 0) => ({ phase: 'who', w: 0, wait: 0, user: false, lang, g: 0, m: 0, s: 0, hold: 0 });
 
 // Máquina de estados del saludo: whoami → usuario → saludo → nombre → frase → pausa → borrar → siguiente idioma
 function advance(t) {
@@ -34,9 +35,9 @@ function advance(t) {
 }
 
 /** Estado final estático: todo escrito en inglés, sin cursor parpadeando. */
-const settled = () => {
-  const L = GREETINGS[0].lines;
-  return { phase: 'static', w: 6, wait: 0, user: true, lang: 0, g: L[0].length, m: L[1].length, s: L[2].length, hold: 0 };
+const settled = (lang = 0) => {
+  const L = GREETINGS[lang].lines;
+  return { phase: 'static', w: 6, wait: 0, user: true, lang, g: L[0].length, m: L[1].length, s: L[2].length, hold: 0 };
 };
 
 function cursorLine(t) {
@@ -57,25 +58,31 @@ function Caret({ show, className = 'caret' }) {
  */
 export default function Typewriter() {
   const { paused } = useMotion();
-  const [t, dispatch] = useReducer((s, a) => (a === 'tick' ? advance(s) : a === 'settle' ? settled() : initial()), null, initial);
+  const { lang: uiLang, t: ui } = useI18n();
+  const start = Math.max(0, GREETINGS.findIndex((g) => g.lang === uiLang));
+  const [t, dispatch] = useReducer(
+    (s, a) => (a.type === 'tick' ? advance(s) : a.type === 'settle' ? settled(a.lang) : initial(a.lang)),
+    0,
+    initial,
+  );
   const started = useRef(false);
 
   useEffect(() => {
     if (paused) {
-      dispatch('settle');
+      dispatch({ type: 'settle', lang: start });
       return;
     }
-    if (started.current) dispatch('reset');
+    if (started.current) dispatch({ type: 'reset', lang: start });
     started.current = true;
     let interval;
     const timeout = setTimeout(() => {
-      interval = setInterval(() => dispatch('tick'), TICK_MS);
+      interval = setInterval(() => dispatch({ type: 'tick' }), TICK_MS);
     }, START_DELAY_MS);
     return () => {
       clearTimeout(timeout);
       clearInterval(interval);
     };
-  }, [paused]);
+  }, [paused, start]);
 
   const { lang, lines: L } = GREETINGS[t.lang];
   const line = cursorLine(t);
@@ -98,7 +105,7 @@ export default function Typewriter() {
         data-visible={t.user || undefined}
       >
         <span className="hero__user-name flow-text">{t.user ? PROFILE.handle : ''}</span>
-        <span className="hero__user-hint">{t.user ? '↗ click me · GitHub' : ''}</span>
+        <span className="hero__user-hint">{t.user ? ui.hero.userHint : ''}</span>
       </a>
       <p className="hero__greet" lang={lang}>
         {L[0].slice(0, t.g)}

@@ -1,9 +1,11 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createSystemRenderer } from '../lib/renderers/system.js';
 import { createSceneLayer } from '../lib/sceneLayer.js';
-import { clamp01, easeInOutCubic, lerp, ramp } from '../lib/scene.js';
+import { clamp01, easeInOutCubic, lerp, placeShortcut, ramp } from '../lib/scene.js';
 import { useJourney, useJourneyScene } from '../hooks/useJourney.js';
 import { useMotion } from '../hooks/useMotion.js';
+import { useI18n } from '../hooks/useI18n.js';
+import { pick } from '../i18n/strings.js';
 import { pointer } from '../lib/pointer.js';
 import { PROJECTS } from '../data/content.js';
 import './Projects.css';
@@ -39,6 +41,9 @@ const pad = (i) => String(i + 1).padStart(2, '0');
 export default function Projects({ selected, onSelect }) {
   const journey = useJourney();
   const { paused } = useMotion();
+  const { lang, t } = useI18n();
+  const shortcutRef = useRef(null);
+  const zoomRef = useRef(null);
   const rootRef = useRef(null);
   const headRef = useRef(null);
   const spaceRef = useRef(null);
@@ -112,7 +117,8 @@ export default function Projects({ selected, onSelect }) {
   useEffect(() => {
     if (!focused) return;
     const onKey = (e) => {
-      if (e.key === 'Escape') unfocus();
+      // Con la captura ampliada abierta, Escape la cierra a ella (lo hace el navegador), no la vista
+      if (e.key === 'Escape' && !zoomRef.current?.open) unfocus();
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
@@ -173,7 +179,7 @@ export default function Projects({ selected, onSelect }) {
       if (!drawn) {
         shared.near = 0;
         shared.dolly = null;
-        shared.systemDrawn = false;
+        placeShortcut(shortcutRef.current, 0, 0, 0, false);
         return 0;
       }
       const CT = Math.cos(sy.tilt);
@@ -265,13 +271,17 @@ export default function Projects({ selected, onSelect }) {
       view.front = s.near;
       // El fondo (agujero negro) se apaga mientras la cámara está sobre un astro
       shared.near = s.near;
-      // Esta capa pinta el cielo mientras está en pantalla, para que los astros tapen las estrellas
-      shared.systemDrawn = true;
-      layer.opts.stars = (!shared.planetDrawn && shared.stars) || false;
+      // Si ésta es la capa de más arriba en pantalla, pinta ella el cielo (ver Journey)
+      layer.opts.stars = (shared.topOrder === 1 && shared.stars) || false;
       // El ratón dispersa las estrellas y el sol. Los astros y las órbitas sólo dentro de esta zona:
       // el sol en la vista del sistema, o el astro que está en primer plano
       const mz = s.mouseZone;
-      if (s.near > 0.5) {
+      if (cam > 1.5) {
+        // De fondo (visto desde otra parada) el sistema entero reacciona al ratón
+        mz.x = toSceneX((cx - anchor.x) * z + sx);
+        mz.y = toSceneY((cy - anchor.y) * z + sy0);
+        mz.r = (R * 1.25 * z + 24) / H;
+      } else if (s.near > 0.5) {
         mz.x = toSceneX(c.sx);
         mz.y = toSceneY(c.sy);
         mz.r = (focusR * 2.6) / H;
@@ -308,14 +318,39 @@ export default function Projects({ selected, onSelect }) {
       // si el ratón anda cerca, a ritmo normal para que la dispersión se vea fluida
       const sunX = b.left + (cx - anchor.x) * z + sx;
       const sunY = b.top + (cy - anchor.y) * z + sy0;
-      if (Math.hypot(pointer.x - sunX, pointer.y - sunY) < R * z + WAKE_MARGIN) s.awakeUntil = now + 1500;
+      if (shared.swaying || Math.hypot(pointer.x - sunX, pointer.y - sunY) < R * z + WAKE_MARGIN) s.awakeUntil = now + 1500;
+      // Visto de lejos, el sistema es un atajo para volver a esta parada
+      placeShortcut(shortcutRef.current, sunX - b.left, sunY - b.top, R * z, cam > 1.9);
       return cam > 1.995 && now > s.awakeUntil ? 3 : 1;
     },
   });
 
   const project = PROJECTS[selected];
+  const role = pick(project.role, lang);
+  const src = project.preview && `${import.meta.env.BASE_URL}previews/${project.preview}`;
+
+  // Donde `closedby="any"` aún no existe (Safari), cerrar al pulsar fuera de la captura ampliada
+  useEffect(() => {
+    const dialog = zoomRef.current;
+    if (!dialog || 'closedBy' in HTMLDialogElement.prototype) return;
+    const outside = (e) => {
+      const r = dialog.getBoundingClientRect();
+      return e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom;
+    };
+    let pressedOutside = false;
+    const onDown = (e) => { pressedOutside = outside(e); };
+    const onUp = (e) => { if (pressedOutside && outside(e)) dialog.close(); };
+    dialog.addEventListener('pointerdown', onDown);
+    dialog.addEventListener('pointerup', onUp);
+    return () => {
+      dialog.removeEventListener('pointerdown', onDown);
+      dialog.removeEventListener('pointerup', onUp);
+    };
+  }, []);
 
   return (
+    <>
+    <button ref={shortcutRef} type="button" className="stage__shortcut" hidden aria-label={t.far.projects} onClick={() => journey.goTo(1)} />
     <section ref={rootRef} className="stage__layer projects" aria-labelledby="projects-title" data-focused={focused || undefined}>
       {/* Astros (botones) colocados por JS sobre el canvas */}
       <div className="projects__overlay">
@@ -326,7 +361,7 @@ export default function Projects({ selected, onSelect }) {
             type="button"
             data-i={i}
             className="planet"
-            aria-label={`${p.name}: ${p.sub}. Show details`}
+            aria-label={`${p.name}: ${pick(p.sub, lang)}. ${t.projects.details}`}
             inert={focused}
             onClick={() => focus(i)}
             onPointerEnter={(e) => { if (e.pointerType === 'mouse') sim.current.hover = i; }}
@@ -337,13 +372,13 @@ export default function Projects({ selected, onSelect }) {
           </button>
         ))}
         <button ref={backRef} type="button" className="projects__back" inert={!focused} onClick={unfocus}>
-          ← system
+          {t.projects.back}
         </button>
       </div>
 
       <div ref={headRef} className="projects__head container">
         <p className="cmd-line"><span className="prompt">$ </span>ls projects/</p>
-        <h2 id="projects-title" className="section-title flow-text">Projects</h2>
+        <h2 id="projects-title" className="section-title flow-text">{t.projects.title}</h2>
       </div>
 
       <div className="projects__body container">
@@ -360,26 +395,35 @@ export default function Projects({ selected, onSelect }) {
               <p className="panel__cmd"><span className="prompt">$ </span>cat projects/{project.id}.md</p>
               <div className="panel__title-row">
                 <h3 id="project-name" className="panel__title">{project.name}</h3>
-                <span className="badge">{project.live ? 'deployed' : 'repo only'}</span>
+                <span className="badge">{project.live ? t.projects.deployed : t.projects.repoOnly}</span>
               </div>
-              <p className="panel__sub">{project.sub}</p>
-              <p className="panel__astro">orbiting as · {project.astro}</p>
-              <p className="panel__desc">{project.desc}</p>
-              <ul className="panel__stack" aria-label="Tech stack">
+              <p className="panel__sub">{pick(project.sub, lang)}</p>
+              <p className="panel__astro">{t.projects.orbiting} · {pick(project.astro, lang)}</p>
+              {src && (
+                <button type="button" className="preview" aria-label={t.projects.preview(project.name)} onClick={() => zoomRef.current?.showModal()}>
+                  {/* key: al cambiar de proyecto se sustituye la imagen en vez de mostrar la anterior mientras carga */}
+                  <img key={src} src={src} alt="" width="1280" height="800" loading="lazy" decoding="async" />
+                </button>
+              )}
+              <p className="panel__desc">{pick(project.desc, lang)}</p>
+              {role && (
+                <p className="panel__role"><span className="prompt">{t.projects.role} · </span>{role}</p>
+              )}
+              <ul className="panel__stack" aria-label={t.projects.stack}>
                 {project.stack.map((t) => <li key={t}>{t}</li>)}
               </ul>
               <div className="panel__links">
                 {project.live && (
                   <a className="btn btn--green" href={project.live} target="_blank" rel="noopener noreferrer">
-                    live <span aria-hidden="true">↗</span><span className="visually-hidden"> {project.name} (opens in a new tab)</span>
+                    {t.projects.live} <span aria-hidden="true">↗</span><span className="visually-hidden"> {project.name} {t.projects.opensNewTab}</span>
                   </a>
                 )}
                 <a className="btn btn--purple" href={project.repo} target="_blank" rel="noopener noreferrer">
-                  code <span aria-hidden="true">↗</span><span className="visually-hidden"> of {project.name} on GitHub (opens in a new tab)</span>
+                  {t.projects.code} <span aria-hidden="true">↗</span><span className="visually-hidden"> {t.projects.codeOf(project.name)} {t.projects.opensNewTab}</span>
                 </a>
               </div>
             </div>
-            <div className="panel__tabs" role="group" aria-label="Choose a project">
+            <div className="panel__tabs" role="group" aria-label={t.projects.choose}>
               {PROJECTS.map((p, i) => (
                 <button key={p.id} type="button" className="tab" aria-pressed={i === selected} onClick={() => focus(i)}>
                   {pad(i)} {p.name}
@@ -390,5 +434,17 @@ export default function Projects({ selected, onSelect }) {
         </div>
       </div>
     </section>
+
+    {/* Captura ampliada. Diálogo modal nativo: el navegador se encarga del foco, de Escape y del fondo */}
+    <dialog ref={zoomRef} className="zoom" closedby="any" aria-labelledby="zoom-title">
+      <div className="zoom__bar">
+        <h1 id="zoom-title" className="zoom__title">{t.projects.previewTitle(project.name)}</h1>
+        <form method="dialog">
+          <button autoFocus className="chip">{t.projects.close}</button>
+        </form>
+      </div>
+      {src && <img src={src} alt={`${project.name}: ${pick(project.sub, lang)}`} width="1280" height="800" />}
+    </dialog>
+    </>
   );
 }
