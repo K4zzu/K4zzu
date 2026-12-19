@@ -1,5 +1,3 @@
-import { pointer } from './pointer.js';
-
 // Las escenas se dibujan en una rejilla fija de 960 px de alto con celdas de 7 px de ancho.
 export const SCENE_H = 960;
 
@@ -12,22 +10,6 @@ export function sceneSize(width, height) {
   const H = Math.max(SCENE_H, Math.min(1600, Math.ceil((96 * 7) / aspect / 2) * 2));
   const cols = Math.ceil((H * aspect) / 7 / 2) * 2;
   return { W: Math.max(60, Math.min(400, cols)) * 7 + 2, H };
-}
-
-/**
- * Traduce la posición del puntero a coordenadas de escena (object-fit: cover) y
- * suaviza la "presencia" del puntero (m.a), que los renderers usan para el efecto de salpicadura.
- * Devuelve el nuevo valor de `seenDown` (pulsación vista por última vez).
- */
-export function updateSceneMouse(m, rect, W, seenDown, isActive, H = SCENE_H) {
-  const sc = Math.max(rect.width / W, rect.height / H);
-  const cx = (pointer.x - rect.left - (rect.width - W * sc) / 2) / sc;
-  const cy = (pointer.y - rect.top - (rect.height - H * sc) / 2) / sc;
-  m.x = (cx / W - 0.5) * (W / H);
-  m.y = cy / H - 0.5;
-  if (pointer.downSeq !== seenDown) m.a = 2; // pulsación: onda expansiva más grande
-  m.a += ((pointer.inside && isActive ? 1 : 0) - m.a) * 0.12;
-  return pointer.downSeq;
 }
 
 /** Un astro de fondo, con la cámara parada, se redibuja uno de cada tantos fotogramas. */

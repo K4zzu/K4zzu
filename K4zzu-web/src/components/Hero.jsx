@@ -3,9 +3,9 @@ import { createBlackHoleRenderer } from '../lib/renderers/blackHole.js';
 import { createSceneLayer } from '../lib/sceneLayer.js';
 import { BACKGROUND_EVERY, clamp01, onStage, placeShortcut, smooth } from '../lib/scene.js';
 import { createSway } from '../lib/sway.js';
+import { listenForShake, requestMotionPermission } from '../lib/shake.js';
 import { BLACK_HOLE, createVoyage } from '../lib/voyage.js';
 import { createStarfield } from '../lib/starfield.js';
-import { pointer } from '../lib/pointer.js';
 import { useJourney, useJourneyScene } from '../hooks/useJourney.js';
 import { useI18n } from '../hooks/useI18n.js';
 import { PROFILE } from '../data/content.js';
@@ -25,8 +25,6 @@ const ORBIT_PITCH_MAX = 1.15;
 const DISC_ELEVATION = Math.asin(0.21);
 // Tramo del viaje en el que la órbita se deshace y la cámara vuelve a su ruta
 const ORBIT_FADE = 0.3;
-// Radio (px) alrededor del agujero negro de fondo en el que el ratón lo "despierta" o lo agarra
-const WAKE_RADIUS = 260;
 const ORIGIN = { x: 0, y: 0 };
 // Cuánto se desplaza la cámara con el ratón o la inclinación del móvil (en unidades del mundo):
 // lo que está a distancia 1 se mueve ese tanto del alto de la pantalla; lo lejano, menos
@@ -47,7 +45,7 @@ export default function Hero() {
   const [askTilt, setAskTilt] = useState(false);
   const view = useRef({ scale: 1, x: 0, y: 0, tilt: 0, inc: 0, dim: 0, compactHud: false }).current;
   // Órbita pedida con el ratón (la vista la sigue con un pequeño retardo) y estado para el arrastre
-  const orbit = useRef({ yaw: 0, pitch: 0, yawNow: 0, pitchNow: 0, p: 0, cx: 0, cy: 0, awakeUntil: 0, dragged: false }).current;
+  const orbit = useRef({ yaw: 0, pitch: 0, yawNow: 0, pitchNow: 0, p: 0, cx: 0, cy: 0, dragged: false }).current;
   // El disco termina de abrirse hacia t≈8 s; el fotograma 330 (11 s) muestra la escena completa.
   const layer = useMemo(
     () => createSceneLayer({ create: createBlackHoleRenderer, extra: { view }, stillFrame: 330 }),
@@ -78,9 +76,12 @@ export default function Hero() {
       const follow = animate ? 1 - Math.exp(-dt / 0.12) : 1;
       orbit.yawNow += (orbit.yaw - orbit.yawNow) * follow;
       orbit.pitchNow += (orbit.pitch - orbit.pitchNow) * follow;
-      const turning = Math.abs(orbit.yaw - orbit.yawNow) + Math.abs(orbit.pitch - orbit.pitchNow) > 0.0005;
       const hold = 1 - smooth(clamp01(cam / ORBIT_FADE));
       if (hold > 0 && (orbit.yawNow || orbit.pitchNow)) voyage.orbit(orbit.yawNow * hold, orbit.pitchNow * hold);
+      // En la portada, los demás astros no se muestran hasta que la cámara se mueve: al emprender
+      // el viaje o al orbitar
+      const orbited = (Math.abs(orbit.yawNow) + Math.abs(orbit.pitchNow)) * hold;
+      shared.reveal = Math.max(smooth(clamp01((cam - 0.02) / 0.18)), smooth(clamp01((orbited - 0.03) / 0.25)));
       // Balanceo con el ratón / la inclinación: va antes de proyectar para que todo se mueva a la vez
       sway.update(dt, !animate);
       voyage.dolly({ x: sway.x * SWAY.x, y: sway.y * SWAY.y, z: 0 });
@@ -117,7 +118,6 @@ export default function Hero() {
       orbit.p = p;
       orbit.cx = rect.left + rect.width / 2 + x * rect.height;
       orbit.cy = rect.top + rect.height / 2 + y * rect.height;
-      if (turning || Math.hypot(pointer.x - orbit.cx, pointer.y - orbit.cy) < WAKE_RADIUS) orbit.awakeUntil = now + 1500;
       // Visto de lejos, el agujero negro es un atajo de vuelta al inicio
       placeShortcut(homeRef.current, orbit.cx - rect.left, orbit.cy - rect.top, DISC_HALF_WIDTH * scale * rect.height * 0.8, cam > 0.9 && !behind && !zooming);
 
@@ -132,9 +132,9 @@ export default function Hero() {
       // Detrás de la cámara o fuera de la vista no se dibuja (salvo que esta capa pinte el cielo)
       const inView = !behind && onStage(rect, orbit.cx - rect.left, orbit.cy - rect.top, DISC_HALF_WIDTH * scale * rect.height);
       if (!inView && (shared.topOrder ?? 0) > 0) return 0;
-      // De fondo y con la cámara parada basta con redibujarlo de vez en cuando; si el ratón anda cerca, a ritmo normal
+      // De fondo y con la cámara parada basta con redibujarlo de vez en cuando
       const resting = cam > 0.995 && Math.abs(cam - Math.round(cam)) < 0.005;
-      return resting && !zooming && now > orbit.awakeUntil ? BACKGROUND_EVERY : 1;
+      return resting && !zooming ? BACKGROUND_EVERY : 1;
     },
   });
 
@@ -180,6 +180,9 @@ export default function Hero() {
     return sway.listen();
   }, [sway]);
 
+  // Agitar el móvil lanza el recorrido completo: la cámara visita todas las paradas y vuelve al inicio
+  useEffect(() => listenForShake(() => journey.tour()), [journey]);
+
   const toProjects = (e) => {
     e.preventDefault();
     journey.goTo(1);
@@ -190,6 +193,7 @@ export default function Hero() {
   };
   const enableTilt = async () => {
     await sway.requestPermission();
+    await requestMotionPermission();
     setAskTilt(false);
   };
 
@@ -206,6 +210,7 @@ export default function Hero() {
       </div>
 
       <p className="hero__hint" aria-hidden="true">{t.hero.orbitHint}</p>
+      <p className="hero__hint hero__hint--touch" aria-hidden="true">{t.hero.shakeHint}</p>
       {askTilt && (
         <button type="button" className="hero__tilt" onClick={enableTilt}>{t.hero.enableTilt}</button>
       )}

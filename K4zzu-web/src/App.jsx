@@ -1,8 +1,7 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { MotionProvider } from './components/MotionProvider.jsx';
 import { I18nProvider } from './components/I18nProvider.jsx';
 import { useI18n } from './hooks/useI18n.js';
-import { trackPointer } from './lib/pointer.js';
 import CustomCursor from './components/CustomCursor.jsx';
 import Journey from './components/Journey.jsx';
 import Hero from './components/Hero.jsx';
@@ -17,9 +16,6 @@ function Site() {
   const { t, toggle } = useI18n();
   // El proyecto seleccionado se comparte: la terminal (`open <name>`) también lo cambia
   const [project, setProject] = useState(0);
-
-  // Posición del puntero compartida por las escenas ASCII
-  useEffect(() => trackPointer(), []);
 
   const stops = STOP_IDS.map((id) => ({ id, label: t.nav[id] }));
   const langButton = (

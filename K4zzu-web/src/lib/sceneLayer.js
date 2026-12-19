@@ -1,5 +1,3 @@
-import { updateSceneMouse } from './scene.js';
-
 /**
  * Una capa del escenario: un renderer ASCII que dibuja en su propio canvas fuera de pantalla.
  * El escenario (Journey) pide a cada capa que se dibuje y luego las mezcla en el canvas visible.
@@ -14,9 +12,9 @@ import { updateSceneMouse } from './scene.js';
 let created = 0;
 
 export function createSceneLayer({ create, extra = {}, stillFrame = 150 }) {
-  const mouse = { x: 0, y: 0, a: 0 };
-  const opts = { trail: 0.4, glow: true, showHud: true, mouse, ...extra };
-  const st = { r: null, canvas: null, W: 0, H: 0, frame: 0, calls: created++, seenDown: 0, drawn: false };
+  // Sin `mouse`: los renderers saben dispersar los caracteres bajo el puntero, pero aquí no se usa
+  const opts = { trail: 0.4, glow: true, showHud: true, ...extra };
+  const st = { r: null, canvas: null, W: 0, H: 0, frame: 0, calls: created++, drawn: false };
   // Dónde está ahora el astro de la capa (lo actualiza la escena) y dónde estaba al dibujarla
   const anchor = { x: 0, y: 0 };
   const drawnAt = { x: 0, y: 0 };
@@ -52,9 +50,8 @@ export function createSceneLayer({ create, extra = {}, stillFrame = 150 }) {
      * Avanza un fotograma. Con `every` > 1 sólo redibuja uno de cada `every` (capas de fondo);
      * el canvas conserva la última imagen entre medias.
      */
-    render(size, rect, mouseActive, every = 1) {
+    render(size, every = 1) {
       ensure(size);
-      st.seenDown = updateSceneMouse(mouse, rect, size.W, st.seenDown, mouseActive, size.H);
       // La primera vez se dibuja siempre, para no mostrar una capa vacía
       if (st.calls++ % every === 0 || !st.drawn) {
         st.drawn = true;
@@ -66,7 +63,6 @@ export function createSceneLayer({ create, extra = {}, stillFrame = 150 }) {
     /** Dibuja un fotograma estático ya asentado (movimiento reducido). */
     still(size) {
       ensure(size);
-      mouse.a = 0;
       st.frame = Math.max(st.frame, stillFrame);
       // Unos pocos fotogramas para que la estela (trail) del estado anterior se desvanezca
       for (let k = 0; k < 6; k++) st.r.renderAt(st.frame++);

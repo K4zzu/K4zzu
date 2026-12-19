@@ -2,7 +2,6 @@ import { useMemo, useRef } from 'react';
 import { createWorldRenderer } from '../lib/renderers/world.js';
 import { createSceneLayer } from '../lib/sceneLayer.js';
 import { BACKGROUND_EVERY, clamp01, onStage, placeShortcut, ramp } from '../lib/scene.js';
-import { pointer } from '../lib/pointer.js';
 import { useJourney, useJourneyScene } from '../hooks/useJourney.js';
 import { useI18n } from '../hooks/useI18n.js';
 import { pick } from '../i18n/strings.js';
@@ -13,8 +12,6 @@ import './About.css';
 const STOP = 2;
 // Radio del mundo dentro del renderer (unidades de alto de escena, ver world.js)
 const WORLD_RADIUS = 0.19;
-// Margen (px) alrededor del mundo, cuando queda de fondo, en el que el ratón lo devuelve al ritmo normal de dibujo
-const WAKE_MARGIN = 220;
 const SECTIONS = ['building', 'learning', 'openTo', 'askMe'];
 
 /**
@@ -27,13 +24,13 @@ export default function About() {
   const copyRef = useRef(null);
   const zoneRef = useRef(null);
   const shortcutRef = useRef(null);
-  const sim = useRef({ centre: { x: 0, y: 0, k: 1, amp: 0 }, awakeUntil: 0 }).current;
+  const sim = useRef({ centre: { x: 0, y: 0, k: 1, amp: 0 } }).current;
   const layer = useMemo(() => createSceneLayer({ create: createWorldRenderer, extra: { centre: sim.centre } }), [sim]);
 
   useJourneyScene({
     order: STOP,
     layer,
-    update: ({ p: cam, rect: b, now, shared }) => {
+    update: ({ p: cam, rect: b, shared }) => {
       const root = rootRef.current;
       const zone = zoneRef.current;
       if (!root || !zone) return 0;
@@ -63,25 +60,21 @@ export default function About() {
       c.x = seen.x;
       c.y = seen.y;
       c.k = (radius / (WORLD_RADIUS * H)) * scale;
-      c.amp = ramp(0.3, 0.9, seen.depth);
+      c.amp = ramp(0.3, 0.9, seen.depth) * (shared.reveal ?? 1);
       layer.anchor.x = seen.x;
       layer.anchor.y = seen.y;
       // Si ésta es la capa de más arriba en pantalla, pinta ella el cielo (ver Journey)
       layer.opts.stars = (shared.topOrder === STOP && shared.stars) || false;
 
-      // Visto de lejos (desde contacto) es un atajo para volver aquí; en reposo se redibuja de vez
-      // en cuando, salvo que el ratón ande cerca
+      // Visto de lejos (desde otra parada) es un atajo para venir aquí
       const sx = b.width / 2 + seen.x * H;
       const sy = H / 2 + seen.y * H;
       const far = Math.abs(cam - STOP) > 0.9;
-      placeShortcut(shortcutRef.current, sx, sy, radius * scale * 1.3, far);
+      placeShortcut(shortcutRef.current, sx, sy, radius * scale * 1.3, far && (shared.reveal ?? 1) > 0.5);
       // Fuera de la vista no se dibuja
       if (far && !onStage(b, sx, sy, radius * scale * 2)) return 0;
-      if (Math.hypot(pointer.x - b.left - sx, pointer.y - b.top - sy) < radius * scale + WAKE_MARGIN) {
-        sim.awakeUntil = now + 1500;
-      }
       const resting = far && Math.abs(cam - Math.round(cam)) < 0.005;
-      return resting && now > sim.awakeUntil ? BACKGROUND_EVERY : 1;
+      return resting ? BACKGROUND_EVERY : 1;
     },
   });
 

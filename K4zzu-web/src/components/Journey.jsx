@@ -3,7 +3,6 @@ import { JourneyContext } from '../hooks/useJourney.js';
 import { useAnimationLoop } from '../hooks/useAnimationLoop.js';
 import { useMotion } from '../hooks/useMotion.js';
 import { clamp01, frameGate, sceneSize } from '../lib/scene.js';
-import { pointer } from '../lib/pointer.js';
 import './Journey.css';
 
 // Fracción de un tramo que hay que recorrer para que, al soltar, la cámara siga hasta la otra parada
@@ -13,6 +12,10 @@ const HOLD_THRESHOLD = 0.3;
 // Tiempo (s) con el que la cámara alcanza a la posición del scroll: suaviza los saltos de la rueda
 const CAMERA_LAG = 0.11;
 const SCROLL_KEYS = new Set(['ArrowUp', 'ArrowDown', 'PageUp', 'PageDown', 'Home', 'End', ' ']);
+// Recorrido completo (tour): duración de cada tramo, pausa en cada parada y vuelta al inicio
+const TOUR_LEG_MS = 2600;
+const TOUR_PAUSE_MS = 700;
+const TOUR_HOME_MS = 4200;
 const easeInOut = (k) => (k < 0.5 ? 2 * k * k : 1 - (-2 * k + 2) ** 2 / 2);
 
 /**
@@ -49,6 +52,8 @@ export default function Journey({ stops, navExtra, children }) {
       dir: 1,
       touching: false,
       anim: null,
+      // Viajes pendientes de un recorrido completo (ver tour)
+      queue: [],
       // Lo que reciben las escenas en update(); `shared` les permite pasarse datos (p. ej. el zoom de enfoque)
       state: { p: 0, raw: 0, out: 0, rect: null, size: null, now: 0, dt: 0, animate: true, shared: {} },
     };
@@ -69,6 +74,7 @@ export default function Journey({ stops, navExtra, children }) {
     };
 
     const goTo = (i) => {
+      st.queue = [];
       const m = measure();
       const from = window.scrollY;
       const to = m.top + i * m.leg;
@@ -79,6 +85,29 @@ export default function Journey({ stops, navExtra, children }) {
         return;
       }
       st.anim = { from, to, stop: i, t0: performance.now(), dur: 700 + 1500 * Math.min(1.5, dist) };
+    };
+
+    /** Empieza el siguiente viaje de la cola (o una pausa en la parada, si `to` es null). */
+    const nextInQueue = () => {
+      const step = st.queue.shift();
+      if (!step) return;
+      const m = measure();
+      const from = window.scrollY;
+      st.anim = { from, to: step.stop == null ? from : m.top + step.stop * m.leg, stop: step.stop ?? st.lastStop, t0: performance.now(), dur: step.dur };
+    };
+
+    /**
+     * Recorrido completo: desde donde esté, la cámara visita cada parada que queda por delante,
+     * se detiene un momento en cada una y al final vuelve al inicio. Cualquier gesto lo interrumpe.
+     */
+    const tour = () => {
+      if (pausedRef.current || !rootRef.current) return;
+      const here = Math.round(measure().raw);
+      st.queue = [];
+      for (let i = here + 1; i <= last; i++) st.queue.push({ stop: i, dur: TOUR_LEG_MS }, { stop: null, dur: TOUR_PAUSE_MS });
+      st.queue.push({ stop: 0, dur: TOUR_HOME_MS });
+      st.anim = null;
+      nextInQueue();
     };
 
     /** Al terminar un scroll: si quedó a medio tramo, completa el viaje. */
@@ -111,6 +140,7 @@ export default function Journey({ stops, navExtra, children }) {
         if (k >= 1) {
           st.lastStop = a.stop;
           st.anim = null;
+          nextInQueue();
         }
       }
 
@@ -151,11 +181,10 @@ export default function Journey({ stops, navExtra, children }) {
         cv.height = s.size.H;
       }
       const ctx = cv.getContext('2d');
-      const mouseActive = pointer.y >= rect.top && pointer.y <= rect.bottom;
       let first = true;
       st.scenes.forEach((scene, i) => {
         if (!every[i]) return;
-        if (animate) scene.layer.render(s.size, rect, mouseActive, every[i]);
+        if (animate) scene.layer.render(s.size, every[i]);
         else scene.layer.still(s.size);
         // La primera capa sustituye el fotograma anterior; las demás se suman quedándose con el píxel más claro
         ctx.globalCompositeOperation = first ? 'copy' : 'lighten';
@@ -174,6 +203,7 @@ export default function Journey({ stops, navExtra, children }) {
         };
       },
       goTo,
+      tour,
       /** Con movimiento reducido no hay bucle: las escenas piden un redibujado cuando cambian. */
       repaint() {
         if (pausedRef.current) requestAnimationFrame((now) => frame(now, false));
@@ -212,6 +242,7 @@ export default function Journey({ stops, navExtra, children }) {
 
     const cancel = () => {
       st.anim = null;
+      st.queue = [];
     };
     // `scrollend` avisa cuando el scroll (y su inercia) ha parado; donde no existe se aproxima con una espera
     const hasScrollEnd = 'onscrollend' in window;

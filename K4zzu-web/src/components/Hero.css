@@ -134,6 +134,17 @@
   }
 }
 
+/* En pantallas táctiles la pista es otra: agitar el móvil lanza el recorrido */
+.hero__hint--touch {
+  @media (hover: hover) and (pointer: fine) and (width >= 900px) {
+    display: none;
+  }
+
+  @media (hover: none) and (pointer: coarse) {
+    display: block;
+  }
+}
+
 /* iOS: la inclinación del móvil necesita permiso, que sólo se puede pedir desde un toque */
 .hero__tilt {
   pointer-events: auto;

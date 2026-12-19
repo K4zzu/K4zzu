@@ -34,6 +34,9 @@ el scroll a medio tramo, la cámara completa el viaje.
   del proyecto que se puede ampliar.
 - Un astro que se ve a lo lejos es un atajo: al pulsarlo la cámara viaja hasta él.
 - Mover el ratón (o inclinar el móvil) desplaza un poco la cámara, lo que da profundidad.
+- En la portada, mantener el clic y arrastrar orbita la cámara alrededor del agujero negro.
+- Agitar el móvil (o el comando `tour` de la terminal) lanza un recorrido por todas las paradas
+  que termina en el inicio.
 - Con «reducir movimiento» activado no hay viaje ni balanceo: la escena salta de parada en parada.
 
 ## Contenido e idiomas
@@ -70,9 +73,10 @@ src/
     voyage.js             recorrido y proyección de la cámara 3D
     starfield.js          estrellas con profundidad
     sway.js               balanceo de la cámara con el ratón o la inclinación del móvil
+    shake.js              detección de la sacudida del móvil
     sceneLayer.js         una capa = un renderer ASCII en su propio canvas
     renderers/            blackHole.js, system.js, planet.js (portados del diseño) y world.js
-    pointer.js, scene.js  puntero compartido y utilidades
+    scene.js              tamaño de escena y utilidades
 scripts/prerender.js      inyecta el HTML renderizado en ../docs/index.html
 ```
 

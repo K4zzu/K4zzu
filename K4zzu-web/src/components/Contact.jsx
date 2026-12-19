@@ -129,7 +129,7 @@ export default function Contact({ onSelectProject }) {
       c.x = seen.x;
       c.y = seen.y;
       c.k = (pr / (0.19 * H)) * Math.min(4, seen.scale);
-      c.amp = ramp(0.3, 0.9, seen.depth);
+      c.amp = ramp(0.3, 0.9, seen.depth) * (shared.reveal ?? 1);
       layer.anchor.x = seen.x;
       layer.anchor.y = seen.y;
       // Si ésta es la capa de más arriba en pantalla, pinta ella el cielo (ver Journey)
@@ -140,7 +140,7 @@ export default function Contact({ onSelectProject }) {
       const py = H / 2 + seen.y * H;
       const size = pr * Math.min(4, seen.scale);
       const far = cam < STOP - 0.9;
-      placeShortcut(shortcutRef.current, px, py, size * 1.6, far);
+      placeShortcut(shortcutRef.current, px, py, size * 1.6, far && (shared.reveal ?? 1) > 0.5);
       if (far && !onStage(b, px, py, size * 2)) return 0;
       const resting = far && Math.abs(cam - Math.round(cam)) < 0.005;
 
@@ -221,6 +221,7 @@ export default function Contact({ onSelectProject }) {
           onFlash={flash}
           onSelectProject={onSelectProject}
           onCopyDiscord={copyDiscord}
+          onTour={journey.tour}
         />
         <footer className="site-footer">
           <span>K4zzu · <Clock /></span>

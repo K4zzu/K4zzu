@@ -11,7 +11,7 @@ const openTab = (url) => window.open(url, '_blank', 'noopener,noreferrer');
  * que confirma una composición IME, así que no hace falta un manejador de keydown.
  * La salida es un role="log" para que los lectores de pantalla anuncien las respuestas.
  */
-const Terminal = forwardRef(function Terminal({ onFlash, onSelectProject, onCopyDiscord, runRef }, ref) {
+const Terminal = forwardRef(function Terminal({ onFlash, onSelectProject, onCopyDiscord, onTour, runRef }, ref) {
   const { t } = useI18n();
   // La línea de bienvenida (id 0) se muestra en el idioma actual; el resto queda como se escribió
   const [lines, setLines] = useState([{ id: 0, p: '', t: '' }]);
@@ -63,6 +63,10 @@ const Terminal = forwardRef(function Terminal({ onFlash, onSelectProject, onCopy
         return;
       case 'about':
         print(input, t.terminal.about);
+        return;
+      case 'tour':
+        print(input, [t.terminal.tour]);
+        onTour();
         return;
       case 'whoami':
         print(input, ['K4zzu — Juan Manuel']);
