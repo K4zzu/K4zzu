@@ -209,4 +209,15 @@
   font-size: 0.8125rem;
   color: var(--muted);
   border-block-start: 1px solid oklch(0.6 0.12 300 / 0.3);
+
+  > :last-child {
+    margin-inline-start: auto;
+  }
+}
+
+/* Donde se ve la telemetría (ver Telemetry.css), la firma y la hora ya están en ella */
+@media (width >= 900px) and (height >= 640px) {
+  .site-footer__sign {
+    display: none;
+  }
 }

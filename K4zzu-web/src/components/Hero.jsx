@@ -10,6 +10,7 @@ import { useJourney, useJourneyScene } from '../hooks/useJourney.js';
 import { useI18n } from '../hooks/useI18n.js';
 import { PROFILE } from '../data/content.js';
 import Typewriter from './Typewriter.jsx';
+import Telemetry from './Telemetry.jsx';
 import './Hero.css';
 
 // Semiancho del disco de acreción ya abierto, en unidades del alto de la escena (ROUT · zoom final)
@@ -27,6 +28,12 @@ const ORIGIN = { x: 0, y: 0 };
 // Radio de la sombra del agujero negro a tamaño real (unidades de alto de escena): el horizonte
 // (0,97 · R0 en blackHole.js) con el zoom final de su animación de entrada
 const SHADOW_RADIUS = 0.97 * 0.11 * 1.28;
+// Radio de Schwarzschild en unidades del mundo: la sombra que se ve de un agujero negro mide
+// 3√3/2 veces ese radio
+const SCHWARZSCHILD = SHADOW_RADIUS / ((3 * Math.sqrt(3)) / 2);
+// Paradas del viaje, en orden (claves de t.nav) y cada cuánto se actualiza la telemetría (ms)
+const STOPS = ['top', 'projects', 'about', 'contact'];
+const TELEMETRY_MS = 100;
 // Cuánto se desplaza la cámara con el ratón o la inclinación del móvil (en unidades del mundo):
 // lo que está a distancia 1 se mueve ese tanto del alto de la pantalla; lo lejano, menos
 const SWAY = { x: 0.035, y: 0.025 };
@@ -41,6 +48,8 @@ export default function Hero() {
   const { t } = useI18n();
   const rootRef = useRef(null);
   const homeRef = useRef(null);
+  const telemetryRef = useRef(null);
+  const telemetry = useRef({ last: 0, lastT: 0, heading: 1 }).current;
   const sway = useMemo(() => createSway(), []);
   // En iOS la inclinación del móvil necesita un permiso que sólo se puede pedir desde un toque
   const [askTilt, setAskTilt] = useState(false);
@@ -117,7 +126,8 @@ export default function Hero() {
       view.scale = behind ? 0.01 : scale;
       view.x = x;
       view.y = y;
-      view.compactHud = rect.width < 600;
+      // Del canvas sólo queda el contador de arriba a la derecha; el resto lo muestra <Telemetry>
+      view.compactHud = true;
       // En pantallas estrechas el contador del canvas chocaría con el menú
       layer.opts.showHud = p < 0.02 && rect.width >= 600;
 
@@ -131,6 +141,33 @@ export default function Hero() {
       // Visto de lejos, el agujero negro es un atajo de vuelta al inicio
       placeShortcut(homeRef.current, orbit.cx - rect.left, orbit.cy - rect.top, DISC_HALF_WIDTH * scale * rect.height * 0.8, p > 0.9 && !behind && !zooming);
 
+      const resting = p > 0.995 && journeyState.resting;
+      // Al llegar a otra parada la órbita se restablece: de vuelta en la portada, el agujero negro
+      // está en su posición original
+      if (resting && (orbit.yaw || orbit.pitch || orbit.yawNow || orbit.pitchNow)) {
+        orbit.yaw = orbit.pitch = orbit.yawNow = orbit.pitchNow = 0;
+      }
+
+      // Telemetría: órbita, destino y distancia, gravedad a la distancia actual y caracteres en pantalla
+      if (journeyState.t !== telemetry.lastT) telemetry.heading = journeyState.t > telemetry.lastT ? 1 : -1;
+      telemetry.lastT = journeyState.t;
+      if (now - telemetry.last > TELEMETRY_MS) {
+        telemetry.last = now;
+        const { from, to, t: travelled } = journeyState;
+        // En reposo, el destino es la siguiente parada (desde la última, el inicio); de viaje, aquella a la que se va
+        const at = travelled > 0.995 ? to : from;
+        const goal = journeyState.resting ? (at + 1) % STOPS.length : telemetry.heading > 0 ? to : from;
+        const wrap = (deg) => ((((deg + 180) % 360) + 360) % 360) - 180;
+        telemetryRef.current?.show({
+          yaw: wrap((orbit.yawNow * 180) / Math.PI),
+          pitch: (orbit.pitchNow * 180) / Math.PI,
+          stop: STOPS[goal],
+          distance: voyage.distanceTo(voyage.targets[goal]),
+          radii: Math.max(1.0001, voyage.distanceTo(BLACK_HOLE) / SCHWARZSCHILD),
+          letters: shared.letters || 0,
+        });
+      }
+
       const root = rootRef.current;
       if (root) {
         const gone = p > 0.2;
@@ -142,12 +179,6 @@ export default function Hero() {
       // Detrás de la cámara o fuera de la vista no se dibuja (salvo que esta capa pinte el cielo)
       const inView = !behind && onStage(rect, orbit.cx - rect.left, orbit.cy - rect.top, DISC_HALF_WIDTH * scale * rect.height);
       if (!inView && (shared.topOrder ?? 0) > 0) return 0;
-      const resting = p > 0.995 && journeyState.resting;
-      // Al llegar a otra parada la órbita se restablece: de vuelta en la portada, el agujero negro
-      // está en su posición original
-      if (resting && (orbit.yaw || orbit.pitch || orbit.yawNow || orbit.pitchNow)) {
-        orbit.yaw = orbit.pitch = orbit.yawNow = orbit.pitchNow = 0;
-      }
       // De fondo y con la cámara parada se dibuja en una ventana pequeña, sólo de su tamaño
       // (si esta capa pinta el cielo necesita la pantalla entera)
       const small = resting && !zooming && layer.opts.stars === false;
@@ -226,6 +257,7 @@ export default function Hero() {
   return (
     <>
     <button ref={homeRef} type="button" className="stage__shortcut" hidden aria-label={t.far.top} onClick={() => journey.goTo(0)} />
+    <Telemetry ref={telemetryRef} />
     <div ref={rootRef} className="stage__layer hero">
       <div className="hero__copy">
         {/* Contenido real e indexable; la versión animada es decorativa */}

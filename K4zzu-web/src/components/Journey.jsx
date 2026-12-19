@@ -257,10 +257,12 @@ export default function Journey({ stops, navExtra, children }) {
       ctx.globalCompositeOperation = 'source-over';
       ctx.clearRect(0, 0, cv.width, cv.height);
       ctx.globalCompositeOperation = 'lighten';
+      let letters = 0;
       st.scenes.forEach((scene, i) => {
         if (!every[i]) return;
         if (animate) scene.layer.render(s.size, every[i]);
         else scene.layer.still(s.size);
+        letters += scene.layer.glyphs;
         const shift = scene.layer.shift(s.size);
         const at = scene.layer.offset;
         // Lo que está más lejos que el agujero negro se ve a través de su lente (ver lens.js)
@@ -270,6 +272,8 @@ export default function Journey({ stops, navExtra, children }) {
           ctx.drawImage(scene.layer.canvas, at.x + shift.x, at.y + shift.y);
         }
       });
+      // Total de caracteres en pantalla en este fotograma (lo muestra la telemetría)
+      s.shared.letters = letters;
     };
 
     return {

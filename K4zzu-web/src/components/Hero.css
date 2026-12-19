@@ -1,7 +1,8 @@
 .hero__copy {
   position: absolute;
   inset-inline: clamp(24px, 5vw, 72px) 24px;
-  inset-block-end: clamp(96px, 14vh, 150px);
+  /* Deja sitio debajo para la telemetría */
+  inset-block-end: clamp(96px, 18vh, 180px);
   pointer-events: none;
 }
 

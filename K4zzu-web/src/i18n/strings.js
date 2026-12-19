@@ -15,6 +15,13 @@ export const STRINGS = {
       scroll: 'scroll',
       enableTilt: 'enable motion',
     },
+    telemetry: {
+      orbit: 'orbit',
+      next: 'next',
+      letters: 'letters',
+      radiusHelp: 'Schwarzschild radius, and how many of them away the camera is',
+      dilationHelp: 'Gravitational time dilation at the camera',
+    },
     far: {
       top: 'Travel back to the black hole (start)',
       projects: 'Travel to the projects system',
@@ -83,6 +90,13 @@ export const STRINGS = {
       shakeHint: 'agita el móvil para un recorrido',
       scroll: 'desliza',
       enableTilt: 'activar movimiento',
+    },
+    telemetry: {
+      orbit: 'órbita',
+      next: 'destino',
+      letters: 'letras',
+      radiusHelp: 'Radio de Schwarzschild, y a cuántos de ellos está la cámara',
+      dilationHelp: 'Dilatación gravitatoria del tiempo donde está la cámara',
     },
     far: {
       top: 'Viajar de vuelta al agujero negro (inicio)',

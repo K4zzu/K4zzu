@@ -5,8 +5,8 @@ import { boxWithin, onStage, placeShortcut, ramp } from '../lib/scene.js';
 import { useJourney, useJourneyScene } from '../hooks/useJourney.js';
 import { useI18n } from '../hooks/useI18n.js';
 import { PROFILE, SOCIAL } from '../data/content.js';
-import Terminal from './Terminal.jsx';
 import Clock from './Clock.jsx';
+import Terminal from './Terminal.jsx';
 import './Contact.css';
 
 // Los enlaces orbitan en el plano del anillo del planeta (20° de inclinación, como planet.js)
@@ -237,7 +237,7 @@ export default function Contact({ onSelectProject }) {
           onTour={journey.tour}
         />
         <footer className="site-footer">
-          <span>K4zzu · <Clock /></span>
+          <span className="site-footer__sign">K4zzu · <Clock /></span>
           <span>{t.contact.footer}</span>
         </footer>
       </div>

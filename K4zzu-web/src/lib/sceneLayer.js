@@ -90,6 +90,8 @@ export function createSceneLayer({ create, extra = {}, stillFrame = 150 }) {
     box: null,
     /** Distancia de la cámara al astro de la capa. La fija la escena; decide qué queda detrás del agujero negro. */
     depth: 0,
+    /** Caracteres pintados en el último fotograma dibujado. */
+    glyphs: 0,
     /** Dónde va el canvas de la capa dentro de la escena completa (px). */
     get offset() {
       return win ? { x: win.left, y: win.top } : ORIGIN;
@@ -111,6 +113,7 @@ export function createSceneLayer({ create, extra = {}, stillFrame = 150 }) {
       if (st.calls++ % every === 0 || !st.drawn) {
         st.drawn = true;
         st.r.renderAt(st.frame++);
+        layer.glyphs = st.r.glyphs();
         drawnAt.x = anchor.x;
         drawnAt.y = anchor.y;
       }

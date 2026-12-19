@@ -39,6 +39,9 @@ el scroll a medio tramo, la cámara completa el viaje.
 - Mover el ratón (o inclinar el móvil) desplaza un poco la cámara, lo que da profundidad.
 - En la portada, mantener el clic y arrastrar orbita la cámara alrededor del agujero negro.
 - El agujero negro tapa lo que queda detrás de su centro y deforma lo que pasa cerca (lente gravitatoria).
+- Abajo a la izquierda (en pantallas anchas) hay una telemetría con datos reales: la órbita de la
+  cámara, el siguiente destino y su distancia, a cuántos radios de Schwarzschild está la cámara del
+  agujero negro, la dilatación del tiempo en ese punto y cuántos caracteres hay en pantalla.
 - Agitar el móvil (o el comando `tour` de la terminal) lanza un recorrido por todas las paradas
   que termina en el inicio.
 - Con «reducir movimiento» activado no hay viaje ni balanceo: la escena salta de parada en parada.
@@ -67,6 +70,7 @@ src/
     Projects.jsx          parada 1 · sistema de proyectos, vuelo a cada astro y capturas
     About.jsx             parada 2 · mundo «sobre mí»
     Contact.jsx           parada 3 · planeta de contacto, enlaces en órbita y terminal
+    Telemetry.jsx         telemetría de la cámara (la alimenta Hero.jsx)
     Typewriter, Terminal, Clock, CustomCursor, MotionProvider, I18nProvider
   hooks/
     useJourney.js         registro de escenas en el escenario

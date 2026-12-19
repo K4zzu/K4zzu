@@ -206,6 +206,11 @@ export function createVoyage() {
       return voyage;
     },
 
+    /** Distancia de la cámara a un punto del mundo. */
+    distanceTo(point) {
+      return Math.hypot(...sub(point, cam.pos));
+    },
+
     /** Desplaza la cámara en sus propios ejes (derecha, abajo, frente): acercarse a un astro, balanceo. */
     dolly({ x, y, z }) {
       cam.pos = add(cam.pos, add(mul(cam.r, x), add(mul(cam.u, y), mul(cam.f, z))));

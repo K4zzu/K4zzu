@@ -38,10 +38,13 @@ export function createSystemRenderer(cv, opts) {
   const half = document.createElement('canvas'); half.width = W / 2; half.height = H / 2;
   const hctx = half.getContext('2d'), ctx = cv.getContext('2d'), hasFilter = typeof ctx.filter === 'string';
 
+  // glyphs painted in the current frame (shown as "letters" in the page's telemetry)
+  let painted = 0;
   const paint = (i, gi, r, g, b) => {
     const col = i % COLS, row = (i - col) / COLS;
     const bx = OX + col * CW + Math.round(OFX[i]), by = OY + row * CH + Math.round(OFY[i]);
     if (bx < 0 || by < 0 || bx > W - CW || by > H - CH) return;
+    painted++;
     let p = (by * W + bx) * 4, a = gi * CELLPX;
     for (let y = 0; y < CH; y++, p += (W - CW) * 4) for (let x = 0; x < CW; x++, p += 4, a++) {
       const m = atlas[a]; if (!m) continue;
@@ -135,6 +138,7 @@ export function createSystemRenderer(cv, opts) {
   };
 
   const render = () => {
+    painted = 0;
     const t = frame / FPS, trail = opts().trail ?? 0.4;
     // fade the previous frame (the trail); most of the canvas is black, and black needs no fading
     for (let i = 0; i < D.length; i += 4) { if (D[i] | D[i + 1] | D[i + 2]) { D[i] *= trail; D[i + 1] *= trail; D[i + 2] *= trail; } }
@@ -264,6 +268,7 @@ export function createSystemRenderer(cv, opts) {
   };
 
   return {
+    glyphs: () => painted,
     renderAt(f) {
       if (f === lastF) { compose(); return; }
       frame = f; render(); lastF = f;

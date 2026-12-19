@@ -1,0 +1,40 @@
+/* Telemetría de la cámara: esquina inferior izquierda del escenario, en todas las paradas */
+.telemetry {
+  position: absolute;
+  inset-block-end: 16px;
+  inset-inline-start: 18px;
+  z-index: 2;
+  display: none;
+  margin: 0;
+  padding: 6px 8px;
+  /* Un velo oscuro para que se lea también sobre un astro */
+  background: rgb(0 0 0 / 0.82);
+  color: var(--muted);
+  font-size: 0.75rem;
+  line-height: 1.45;
+  white-space: pre;
+  pointer-events: none;
+
+  /* Sólo donde hay sitio: en pantallas estrechas o bajas taparía el contenido */
+  @media (width >= 900px) and (height >= 640px) {
+    display: block;
+  }
+
+  div {
+    display: flex;
+    gap: 1ch;
+  }
+
+  dt {
+    color: oklch(0.56 0.03 300);
+
+    &::after {
+      content: ' ·';
+    }
+  }
+
+  dd {
+    margin: 0;
+    font-variant-numeric: tabular-nums;
+  }
+}
