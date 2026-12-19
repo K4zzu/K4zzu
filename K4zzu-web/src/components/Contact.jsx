@@ -117,14 +117,16 @@ export default function Contact({ onSelectProject }) {
 
       // El planeta visto por la cámara del viaje; hasta que no lo tiene delante no se dibuja
       const seen = shared.planetSeen;
-      const drawn = !!seen && cam > STOP - 0.98 && seen.depth >= 0.3;
+      const drawn = !!seen && cam > STOP - 0.98 && seen.depth >= 0.3 && seen.scale < 4;
       root.style.visibility = drawn && p > 0.3 ? 'visible' : 'hidden';
       if (!drawn) return 0;
       const c = s.centre;
       c.x = seen.x;
       c.y = seen.y;
       c.k = (pr / (0.19 * H)) * Math.min(4, seen.scale);
-      c.amp = ramp(0.3, 0.9, seen.depth) * ramp(0.2, 0.45, p);
+      c.amp = ramp(0.3, 0.9, seen.depth) * ramp(0.02, 0.2, p);
+      layer.anchor.x = seen.x;
+      layer.anchor.y = seen.y;
       // Si ésta es la capa de más arriba en pantalla, pinta ella el cielo (ver Journey)
       layer.opts.stars = (shared.topOrder === 3 && shared.stars) || false;
 

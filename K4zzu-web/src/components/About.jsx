@@ -1,7 +1,7 @@
 import { useMemo, useRef } from 'react';
 import { createWorldRenderer } from '../lib/renderers/world.js';
 import { createSceneLayer } from '../lib/sceneLayer.js';
-import { clamp01, placeShortcut, ramp } from '../lib/scene.js';
+import { BACKGROUND_EVERY, clamp01, onStage, placeShortcut, ramp } from '../lib/scene.js';
 import { pointer } from '../lib/pointer.js';
 import { useJourney, useJourneyScene } from '../hooks/useJourney.js';
 import { useI18n } from '../hooks/useI18n.js';
@@ -45,14 +45,14 @@ export default function About() {
       // El mundo ocupa el centro de su zona (a la izquierda del texto; en móvil, encima)
       const z = zone.getBoundingClientRect();
       const H = b.height;
-      const radius = Math.max(40, Math.min(z.width, z.height) * 0.3);
+      const radius = Math.max(60, Math.min(z.width * 0.44, z.height * 0.42));
       // La cámara del viaje necesita saber dónde queda en pantalla (unidades de alto, 0 = centro)
       (shared.world ??= { x: 0, y: 0 }).x = (z.left - b.left + z.width / 2 - b.width / 2) / H;
       shared.world.y = (z.top - b.top + z.height / 2) / H - 0.5;
 
       // El mundo visto por la cámara del viaje; hasta que no lo tiene delante no se dibuja
       const seen = shared.worldSeen;
-      const drawn = !!seen && cam > STOP - 0.98 && seen.depth >= 0.3;
+      const drawn = !!seen && cam > STOP - 0.98 && seen.depth >= 0.3 && seen.scale < 4;
       root.style.visibility = drawn && p > 0.3 ? 'visible' : 'hidden';
       if (!drawn) {
         placeShortcut(shortcutRef.current, 0, 0, 0, false);
@@ -63,7 +63,9 @@ export default function About() {
       c.x = seen.x;
       c.y = seen.y;
       c.k = (radius / (WORLD_RADIUS * H)) * scale;
-      c.amp = ramp(0.3, 0.9, seen.depth) * ramp(0.2, 0.45, clamp01(cam - STOP + 1));
+      c.amp = ramp(0.3, 0.9, seen.depth) * ramp(0.02, 0.2, clamp01(cam - STOP + 1));
+      layer.anchor.x = seen.x;
+      layer.anchor.y = seen.y;
       // Si ésta es la capa de más arriba en pantalla, pinta ella el cielo (ver Journey)
       layer.opts.stars = (shared.topOrder === STOP && shared.stars) || false;
 
@@ -71,12 +73,15 @@ export default function About() {
       // en cuando, salvo que el ratón ande cerca
       const sx = b.width / 2 + seen.x * H;
       const sy = H / 2 + seen.y * H;
-      const far = cam > STOP + 0.9;
+      const far = Math.abs(cam - STOP) > 0.9;
       placeShortcut(shortcutRef.current, sx, sy, radius * scale * 1.3, far);
-      if (shared.swaying || Math.hypot(pointer.x - b.left - sx, pointer.y - b.top - sy) < radius * scale + WAKE_MARGIN) {
+      // Fuera de la vista no se dibuja (salvo que esta capa pinte el cielo)
+      if (far && shared.topOrder !== STOP && !onStage(b, sx, sy, radius * scale * 2)) return 0;
+      if (Math.hypot(pointer.x - b.left - sx, pointer.y - b.top - sy) < radius * scale + WAKE_MARGIN) {
         sim.awakeUntil = now + 1500;
       }
-      return cam > STOP + 0.995 && now > sim.awakeUntil ? 3 : 1;
+      const resting = far && Math.abs(cam - Math.round(cam)) < 0.005;
+      return resting && now > sim.awakeUntil ? BACKGROUND_EVERY : 1;
     },
   });
 

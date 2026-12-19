@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { createBlackHoleRenderer } from '../lib/renderers/blackHole.js';
 import { createSceneLayer } from '../lib/sceneLayer.js';
-import { clamp01, placeShortcut, smooth } from '../lib/scene.js';
+import { BACKGROUND_EVERY, clamp01, onStage, placeShortcut, smooth } from '../lib/scene.js';
 import { createSway } from '../lib/sway.js';
 import { BLACK_HOLE, createVoyage } from '../lib/voyage.js';
 import { createStarfield } from '../lib/starfield.js';
@@ -72,7 +72,6 @@ export default function Hero() {
       // Balanceo con el ratón / la inclinación: va antes de proyectar para que todo se mueva a la vez
       sway.update(dt, !animate);
       voyage.dolly({ x: sway.x * SWAY.x, y: sway.y * SWAY.y, z: 0 });
-      shared.swaying = sway.moving;
       shared.systemSeen = voyage.project(voyage.targets[1], (shared.systemSeen ??= {}));
       shared.worldSeen = voyage.project(voyage.targets[2], (shared.worldSeen ??= {}));
       shared.planetSeen = voyage.project(voyage.targets[3], (shared.planetSeen ??= {}));
@@ -84,6 +83,8 @@ export default function Hero() {
       // Si el agujero negro queda detrás de la cámara (o casi), no se dibuja
       const { x, y, scale, depth } = voyage.project(BLACK_HOLE, spot);
       const behind = depth < 0.5;
+      layer.anchor.x = x;
+      layer.anchor.y = y;
 
       // Cuando la cámara se acerca a un astro del sistema, el agujero negro de fondo se apaga
       // para no competir con el primer plano
@@ -107,9 +108,9 @@ export default function Hero() {
       orbit.p = p;
       orbit.cx = rect.left + rect.width / 2 + x * rect.height;
       orbit.cy = rect.top + rect.height / 2 + y * rect.height;
-      if (turning || sway.moving || Math.hypot(pointer.x - orbit.cx, pointer.y - orbit.cy) < WAKE_RADIUS) orbit.awakeUntil = now + 1500;
+      if (turning || Math.hypot(pointer.x - orbit.cx, pointer.y - orbit.cy) < WAKE_RADIUS) orbit.awakeUntil = now + 1500;
       // Visto de lejos, el agujero negro es un atajo de vuelta al inicio
-      placeShortcut(homeRef.current, orbit.cx - rect.left, orbit.cy - rect.top, DISC_HALF_WIDTH * scale * rect.height * 0.8, p > 0.9 && !behind && !zooming);
+      placeShortcut(homeRef.current, orbit.cx - rect.left, orbit.cy - rect.top, DISC_HALF_WIDTH * scale * rect.height * 0.8, cam > 0.9 && !behind && !zooming);
 
       const root = rootRef.current;
       if (root) {
@@ -119,8 +120,12 @@ export default function Hero() {
         root.style.visibility = gone ? 'hidden' : 'visible';
         root.inert = gone;
       }
-      // De fondo y en reposo basta con redibujarlo de vez en cuando; si el ratón anda cerca, a ritmo normal
-      return p > 0.995 && !zooming && now > orbit.awakeUntil ? 3 : 1;
+      // Detrás de la cámara o fuera de la vista no se dibuja (salvo que esta capa pinte el cielo)
+      const inView = !behind && onStage(rect, orbit.cx - rect.left, orbit.cy - rect.top, DISC_HALF_WIDTH * scale * rect.height);
+      if (!inView && (shared.topOrder ?? 0) > 0) return 0;
+      // De fondo y con la cámara parada basta con redibujarlo de vez en cuando; si el ratón anda cerca, a ritmo normal
+      const resting = cam > 0.995 && Math.abs(cam - Math.round(cam)) < 0.005;
+      return resting && !zooming && now > orbit.awakeUntil ? BACKGROUND_EVERY : 1;
     },
   });
 

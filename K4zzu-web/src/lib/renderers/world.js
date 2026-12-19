@@ -55,7 +55,7 @@ export function createWorldRenderer(cv, opts) {
   const AIR = [[20, 44, 110], [34, 78, 168], [60, 122, 214], [112, 172, 240], [190, 224, 255]];
   const ROCK = [[58, 58, 66], [104, 104, 112], [160, 160, 168], [208, 208, 212], [246, 246, 240]];
   // the moon's orbit, in planet radii, seen almost edge-on
-  const MOON_R = 0.2, MOON_ORBIT = 2.15, MOON_FLAT = 0.3;
+  const MOON_R = 0.18, MOON_ORBIT = 1.55, MOON_FLAT = 0.3;
   let frame = 0, lastF = -9;
 
   const render = () => {

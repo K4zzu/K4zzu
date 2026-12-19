@@ -30,6 +30,9 @@ export function updateSceneMouse(m, rect, W, seenDown, isActive, H = SCENE_H) {
   return pointer.downSeq;
 }
 
+/** Un astro de fondo, con la cámara parada, se redibuja uno de cada tantos fotogramas. */
+export const BACKGROUND_EVERY = 4;
+
 /** Limita una tarea a `fps` fotogramas por segundo dentro de un bucle rAF más rápido. */
 export function frameGate(fps = 30) {
   const interval = 1000 / fps;
@@ -59,6 +62,12 @@ export function placeShortcut(el, x, y, radius, show) {
   el.style.inlineSize = el.style.blockSize = `${d.toFixed(0)}px`;
   el.style.transform = `translate(${(x - d / 2).toFixed(1)}px, ${(y - d / 2).toFixed(1)}px)`;
 }
+
+/**
+ * ¿Un círculo de centro (x, y) y radio `r` (px del escenario) cae, al menos en parte, dentro de él?
+ * Las escenas lo usan para no dibujar un astro que ha quedado fuera de la vista.
+ */
+export const onStage = (rect, x, y, r) => x + r > 0 && y + r > 0 && x - r < rect.width && y - r < rect.height;
 
 /** Interpolación suave tipo smoothstep entre 0 y 1. */
 export const smooth = (k) => k * k * (3 - 2 * k);

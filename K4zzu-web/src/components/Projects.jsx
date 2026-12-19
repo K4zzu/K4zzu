@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createSystemRenderer } from '../lib/renderers/system.js';
 import { createSceneLayer } from '../lib/sceneLayer.js';
-import { clamp01, easeInOutCubic, lerp, placeShortcut, ramp } from '../lib/scene.js';
+import { BACKGROUND_EVERY, clamp01, easeInOutCubic, lerp, onStage, placeShortcut, ramp } from '../lib/scene.js';
 import { useJourney, useJourneyScene } from '../hooks/useJourney.js';
 import { useMotion } from '../hooks/useMotion.js';
 import { useI18n } from '../hooks/useI18n.js';
@@ -264,7 +264,7 @@ export default function Projects({ selected, onSelect }) {
       view.wy = toSceneY(anchor.y);
       view.sx = toSceneX(sx);
       view.sy = toSceneY(sy0);
-      view.amp = ramp(0.3, 0.9, seen.depth) * ramp(0.2, 0.45, cam);
+      view.amp = ramp(0.3, 0.9, seen.depth) * ramp(0.02, 0.2, cam);
       // De cerca, el resto del sistema se atenúa y la luz gira hacia el frente del astro elegido
       view.solo = s.focusIdx;
       view.dim = 0.88 * s.near;
@@ -276,7 +276,7 @@ export default function Projects({ selected, onSelect }) {
       // El ratón dispersa las estrellas y el sol. Los astros y las órbitas sólo dentro de esta zona:
       // el sol en la vista del sistema, o el astro que está en primer plano
       const mz = s.mouseZone;
-      if (cam > 1.5) {
+      if (Math.abs(cam - 1) > 0.5) {
         // De fondo (visto desde otra parada) el sistema entero reacciona al ratón
         mz.x = toSceneX((cx - anchor.x) * z + sx);
         mz.y = toSceneY((cy - anchor.y) * z + sy0);
@@ -314,14 +314,20 @@ export default function Projects({ selected, onSelect }) {
         const by = Math.min(gy + focusR + 30, g.top - b.top + g.height - 40);
         back.style.transform = `translate(${gx.toFixed(1)}px, ${by.toFixed(1)}px) translate(-50%, 0)`;
       }
-      // De fondo y en reposo (parada de contacto) basta con redibujarlo de vez en cuando;
-      // si el ratón anda cerca, a ritmo normal para que la dispersión se vea fluida
+      // Si el ratón anda cerca se dibuja a ritmo normal, para que la dispersión se vea fluida
       const sunX = b.left + (cx - anchor.x) * z + sx;
       const sunY = b.top + (cy - anchor.y) * z + sy0;
-      if (shared.swaying || Math.hypot(pointer.x - sunX, pointer.y - sunY) < R * z + WAKE_MARGIN) s.awakeUntil = now + 1500;
-      // Visto de lejos, el sistema es un atajo para volver a esta parada
-      placeShortcut(shortcutRef.current, sunX - b.left, sunY - b.top, R * z, cam > 1.9);
-      return cam > 1.995 && now > s.awakeUntil ? 3 : 1;
+      if (Math.hypot(pointer.x - sunX, pointer.y - sunY) < R * z + WAKE_MARGIN) s.awakeUntil = now + 1500;
+      layer.anchor.x = toSceneX(sunX - b.left);
+      layer.anchor.y = toSceneY(sunY - b.top);
+      // Visto de lejos (desde otra parada), el sistema es un atajo para venir a ésta
+      const away = Math.abs(cam - 1) > 0.9;
+      placeShortcut(shortcutRef.current, sunX - b.left, sunY - b.top, R * z, away);
+      // Fuera de la vista no se dibuja (salvo que esta capa pinte el cielo)
+      if (away && shared.topOrder !== 1 && !onStage(b, sunX - b.left, sunY - b.top, R * z * 1.1)) return 0;
+      // De fondo y con la cámara parada basta con redibujarlo de vez en cuando
+      const resting = away && Math.abs(cam - Math.round(cam)) < 0.005;
+      return resting && now > s.awakeUntil ? BACKGROUND_EVERY : 1;
     },
   });
 

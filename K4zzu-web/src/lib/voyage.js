@@ -4,14 +4,15 @@ import { clamp01, lerp, smooth } from './scene.js';
 // Unidades: 1 = el alto de la pantalla para un objeto a distancia 1 (ahí se ve a su tamaño real).
 // Ejes: x hacia la derecha, y hacia abajo, z hacia el fondo de la pantalla en la portada.
 //
-// Recorrido (p = parada, con decimales entre paradas):
-//   0 → 1  Sale de frente al agujero negro, retrocede, gira hacia el sistema de proyectos (que queda
-//          a un lado y más atrás) y avanza hasta él. El agujero negro queda lejos, arriba a la derecha.
-//   1 → 2  Lo mismo desde el sistema hasta el mundo de «sobre mí»: el sistema queda lejos, arriba.
-//   2 → 3  Y de ahí al planeta de contacto.
+// Paradas: 0 agujero negro · 1 sistema de proyectos · 2 mundo «sobre mí» · 3 planeta de contacto.
+// `p` es la parada, con decimales entre paradas.
 //
-// En cada parada el astro protagonista está a distancia 1 (tamaño real) y el anterior se ve en
-// el punto de pantalla y al tamaño indicados en FAR; de ahí salen las posiciones en el mundo.
+// Cada tramo: la cámara se aleja un poco del astro en el que está mientras gira hacia el siguiente,
+// que ya se ve pequeño a lo lejos; vuela hacia él, pasa por un lado y lo rodea hasta quedar de
+// frente, con el astro del que venía al fondo.
+//
+// En cada parada el astro protagonista está a distancia 1 (tamaño real) y el anterior se ve en el
+// punto de pantalla y al tamaño indicados en FAR; de ahí salen las posiciones en el mundo.
 
 /** El agujero negro está en el origen del mundo. */
 export const BLACK_HOLE = [0, 0, 0];
@@ -23,15 +24,21 @@ const FAR = [
   { scale: 0.12, x: 0.3, y: -0.38 }, // el sistema visto desde el mundo de «sobre mí»
   { scale: 0.22, x: 0.12, y: -0.37 }, // ese mundo visto desde el planeta de contacto
 ];
-// En pantallas estrechas el astro de fondo va arriba a la derecha, junto al menú, para no pisar el título
-const FAR_NARROW = [FAR[0], { scale: 0.12, x: 0.6, y: -0.455 }, { scale: 0.26, x: 0.62, y: -0.455 }];
-// Giro acumulado de la cámara (radianes) al llegar a cada parada
-const YAW = [0.6, 1.15, 1.7];
-// Cuánto retrocede la cámara al salir de cada parada (punto de control de la curva)
-const PULL_BACK = [20, 11, 10];
-const LEGS = FAR.length;
+// En pantallas estrechas el astro de fondo va a la derecha del título
+const FAR_NARROW = [FAR[0], { scale: 0.12, x: 0.6, y: -0.36 }, { scale: 0.26, x: 0.62, y: -0.37 }];
+// Dirección de la cámara al llegar a las paradas 1 y 2: [giro, cabeceo] en radianes. Cerca de media
+// vuelta por tramo: así el siguiente astro queda delante al salir y el anterior detrás al llegar.
+const HEADING = [[3.0, 0], [5.9, 0]];
+// En la última parada la dirección se elige para que el agujero negro también quede a la vista
+// (es el atajo para volver al inicio). Punto de pantalla donde se busca que caiga:
+const HOME_SPOT = { x: 0.76, y: -0.36 };
+const HOME_SPOT_NARROW = { x: -0.6, y: -0.27 };
+// Cuánto retrocede la cámara al salir de cada parada, y a qué distancia pasa por el lado del destino
+const PULL_BACK = 2.5;
+const PASS_BY = 2.6;
 // Parte de cada tramo en la que la mirada pasa de un astro al siguiente
-const TURN = [0.25, 0.7];
+const TURN_UNTIL = 0.3;
+const LEGS = FAR.length;
 
 const add = (a, b) => [a[0] + b[0], a[1] + b[1], a[2] + b[2]];
 const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
@@ -41,12 +48,82 @@ const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a
 const unit = (a) => mul(a, 1 / (Math.hypot(a[0], a[1], a[2]) || 1));
 const mix = (a, b, k) => [lerp(a[0], b[0], k), lerp(a[1], b[1], k), lerp(a[2], b[2], k)];
 const DOWN = [0, 1, 0];
-const forward = (yaw) => [-Math.sin(yaw), 0, Math.cos(yaw)];
-const right = (yaw) => [Math.cos(yaw), 0, Math.sin(yaw)];
+
+/** Ejes de una cámara que mira en la dirección `f`: derecha, abajo y frente. */
+function axes(f) {
+  const r = unit(cross(DOWN, f));
+  return { f, r, u: cross(f, r) };
+}
+const heading = ([yaw, pitch]) =>
+  axes([-Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), Math.cos(yaw) * Math.cos(pitch)]);
+
+/** Proyección de `point` para una cámara en `pos` con ejes `ax` que mira al punto de pantalla `at`. */
+function projectWith(pos, ax, at, point, out = {}) {
+  const d = sub(point, pos);
+  const depth = dot(d, ax.f);
+  out.depth = depth;
+  if (depth <= 1e-3) {
+    out.scale = 0;
+    out.x = out.y = 0;
+    return out;
+  }
+  out.scale = 1 / depth;
+  out.x = at.x + dot(d, ax.r) / depth;
+  out.y = at.y + dot(d, ax.u) / depth;
+  return out;
+}
+
+/** Encuadres de las cuatro paradas (posición, ejes, punto de mira y astro) para unas direcciones dadas. */
+function buildStops({ aspect, fit, nearY, screens }, headings) {
+  // En pantallas estrechas el astro que queda de fondo se ve más pequeño, para que quepa entero
+  const shrink = Math.max(0.55, Math.min(1, aspect));
+  const far = aspect < 0.8 ? FAR_NARROW : FAR;
+  const stops = [{ pos: [0, 0, -1 / fit], ax: heading([0, 0]), at: { x: 0, y: nearY }, target: BLACK_HOLE }];
+  for (let i = 0; i < LEGS; i++) {
+    const prev = stops[i];
+    const ax = heading(headings[i]);
+    const tx = (far[i].x * aspect) / 2 - screens[i].x;
+    const ty = far[i].y - screens[i].y;
+    // La cámara se coloca de modo que el astro anterior caiga en far[i]...
+    const pos = add(prev.target, mul(add(ax.f, add(mul(ax.r, tx), mul(ax.u, ty))), -1 / (far[i].scale * shrink)));
+    // ...y el nuevo astro queda justo delante, a distancia 1
+    stops.push({ pos, ax, at: screens[i], target: add(pos, ax.f) });
+  }
+  return stops;
+}
+
+/** Dirección de la última parada con la que el agujero negro cae más cerca de su sitio en pantalla. */
+function findLastHeading(cfg) {
+  const spot = cfg.aspect < 0.8 ? HOME_SPOT_NARROW : HOME_SPOT;
+  const want = { x: (spot.x * cfg.aspect) / 2, y: spot.y };
+  const seen = {};
+  let best = [0, 0];
+  let bestErr = Infinity;
+  const tryOne = (yaw, pitch) => {
+    const stops = buildStops(cfg, [...HEADING, [yaw, pitch]]);
+    const last = stops[LEGS];
+    projectWith(last.pos, last.ax, last.at, BLACK_HOLE, seen);
+    if (seen.depth <= 0.5) return;
+    const err = Math.hypot(seen.x - want.x, seen.y - want.y);
+    if (err < bestErr) {
+      bestErr = err;
+      best = [yaw, pitch];
+    }
+  };
+  // Búsqueda gruesa en todas las direcciones y luego fina alrededor de la mejor
+  for (let yaw = 0; yaw < Math.PI * 2; yaw += 0.06) for (let pitch = -1.3; pitch <= 1.3; pitch += 0.06) tryOne(yaw, pitch);
+  const [y0, p0] = best;
+  for (let yaw = y0 - 0.06; yaw <= y0 + 0.06; yaw += 0.01) for (let pitch = p0 - 0.06; pitch <= p0 + 0.06; pitch += 0.01) tryOne(yaw, pitch);
+  return best;
+}
 
 export function createVoyage() {
   // pos: posición; r, u, f: ejes derecha / abajo / frente; (ox, oy): punto de pantalla al que mira
   const cam = { pos: [0, 0, -1], r: [1, 0, 0], u: DOWN, f: [0, 0, 1], ox: 0, oy: 0 };
+  // Las paradas sólo se recalculan cuando cambia el encuadre (tamaño de ventana, maquetación)
+  let key = '';
+  let stops = null;
+
   const voyage = {
     cam,
     /** Posición en el mundo del astro de cada parada (salvo la 0, dependen del encuadre final). */
@@ -62,45 +139,44 @@ export function createVoyage() {
      * @param {{x: number, y: number}[]} cfg.screens  punto de pantalla donde queda el astro de las
      *        paradas 1, 2 y 3 (unidades de alto, 0 = centro)
      */
-    update(p, { aspect, fit, nearY, screens }) {
-      // En pantallas estrechas el astro que queda de fondo se ve más pequeño, para que quepa entero
-      const shrink = Math.max(0.55, Math.min(1, aspect));
-
-      // Encuadres de las paradas: posición de la cámara, giro y punto de pantalla al que mira
-      const stops = [{ pos: [0, 0, -1 / fit], yaw: 0, at: { x: 0, y: nearY }, target: BLACK_HOLE }];
-      for (let i = 0; i < LEGS; i++) {
-        const prev = stops[i];
-        const f = forward(YAW[i]);
-        const far = (aspect < 0.8 ? FAR_NARROW : FAR)[i];
-        const tx = (far.x * aspect) / 2 - screens[i].x;
-        const ty = far.y - screens[i].y;
-        // La cámara se coloca de modo que el astro anterior caiga en FAR[i]...
-        const pos = add(prev.target, mul(add(f, add(mul(right(YAW[i]), tx), mul(DOWN, ty))), -1 / (far.scale * shrink)));
-        // ...y el nuevo astro queda justo delante, a distancia 1
-        stops.push({ pos, yaw: YAW[i], at: screens[i], target: add(pos, f) });
+    update(p, cfg) {
+      const nextKey = [cfg.aspect, cfg.fit, cfg.nearY, ...cfg.screens.flatMap((s) => [s.x, s.y])]
+        .map((v) => v.toFixed(3))
+        .join();
+      if (nextKey !== key) {
+        key = nextKey;
+        stops = buildStops(cfg, [...HEADING, findLastHeading(cfg)]);
+        for (let i = 1; i <= LEGS; i++) voyage.targets[i] = stops[i].target;
       }
-      for (let i = 1; i <= LEGS; i++) voyage.targets[i] = stops[i].target;
 
       const leg = Math.min(LEGS - 1, Math.floor(Math.max(0, p)));
       const t = clamp01(p - leg);
       const from = stops[leg];
       const to = stops[leg + 1];
-      // Curva suave: sale hacia atrás (alejándose de lo que miraba) y termina frente al nuevo astro
-      const back = add(from.pos, mul(forward(from.yaw), -PULL_BACK[leg]));
-      const a = (1 - t) * (1 - t);
-      const b = 2 * t * (1 - t);
-      cam.pos = add(add(mul(from.pos, a), mul(back, b)), mul(to.pos, t * t));
 
-      const turn = smooth(clamp01((t - TURN[0]) / (TURN[1] - TURN[0])));
-      cam.f = unit(sub(mix(from.target, to.target, turn), cam.pos));
-      cam.r = unit(cross(DOWN, cam.f));
-      cam.u = cross(cam.f, cam.r);
+      // Curva: sale hacia atrás, pasa por un lado del destino (el mismo lado en el que acabará)
+      // y termina frente a él
+      const behind = unit(sub(to.pos, to.target));
+      let side = unit(cross(DOWN, unit(sub(to.target, from.pos))));
+      if (dot(side, behind) < 0) side = mul(side, -1);
+      const p1 = add(from.pos, mul(from.ax.f, -PULL_BACK));
+      const p2 = add(to.target, mul(add(side, mul(behind, 0.5)), PASS_BY));
+      const a = (1 - t) ** 3;
+      const b = 3 * t * (1 - t) ** 2;
+      const c = 3 * t * t * (1 - t);
+      cam.pos = add(add(mul(from.pos, a), mul(p1, b)), add(mul(p2, c), mul(to.pos, t ** 3)));
+
+      // La mirada pasa pronto al destino y ya no lo suelta: al rodearlo, el cielo gira detrás
+      const turn = smooth(clamp01(t / TURN_UNTIL));
+      if (t >= 1) Object.assign(cam, to.ax);
+      else if (t <= 0) Object.assign(cam, from.ax);
+      else Object.assign(cam, axes(unit(sub(mix(from.target, to.target, turn), cam.pos))));
       cam.ox = lerp(from.at.x, to.at.x, turn);
       cam.oy = lerp(from.at.y, to.at.y, turn);
       return voyage;
     },
 
-    /** Desplaza la cámara en sus propios ejes (derecha, abajo, frente): acercarse a un astro. */
+    /** Desplaza la cámara en sus propios ejes (derecha, abajo, frente): acercarse a un astro, balanceo. */
     dolly({ x, y, z }) {
       cam.pos = add(cam.pos, add(mul(cam.r, x), add(mul(cam.u, y), mul(cam.f, z))));
     },
@@ -110,18 +186,7 @@ export function createVoyage() {
      * `scale` = tamaño aparente (1 / profundidad) y `depth` (≤ 0 si queda detrás de la cámara).
      */
     project(point, out = {}) {
-      const d = sub(point, cam.pos);
-      const depth = dot(d, cam.f);
-      out.depth = depth;
-      if (depth <= 1e-3) {
-        out.scale = 0;
-        out.x = out.y = 0;
-        return out;
-      }
-      out.scale = 1 / depth;
-      out.x = cam.ox + dot(d, cam.r) / depth;
-      out.y = cam.oy + dot(d, cam.u) / depth;
-      return out;
+      return projectWith(cam.pos, cam, { x: cam.ox, y: cam.oy }, point, out);
     },
   };
   return voyage;

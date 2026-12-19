@@ -159,7 +159,8 @@ export default function Journey({ stops, navExtra, children }) {
         else scene.layer.still(s.size);
         // La primera capa sustituye el fotograma anterior; las demás se suman quedándose con el píxel más claro
         ctx.globalCompositeOperation = first ? 'copy' : 'lighten';
-        ctx.drawImage(scene.layer.canvas, 0, 0);
+        const shift = scene.layer.shift(s.size);
+        ctx.drawImage(scene.layer.canvas, shift.x, shift.y);
         first = false;
       });
     };
