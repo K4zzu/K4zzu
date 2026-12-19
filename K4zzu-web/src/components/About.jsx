@@ -1,7 +1,7 @@
 import { useMemo, useRef } from 'react';
 import { createWorldRenderer } from '../lib/renderers/world.js';
 import { createSceneLayer } from '../lib/sceneLayer.js';
-import { boxWithin, onStage, placeShortcut, ramp } from '../lib/scene.js';
+import { boxWithin, lerp, onStage, placeShortcut, ramp } from '../lib/scene.js';
 import { useJourney, useJourneyScene } from '../hooks/useJourney.js';
 import { useI18n } from '../hooks/useI18n.js';
 import { pick } from '../i18n/strings.js';
@@ -12,6 +12,14 @@ import './About.css';
 const STOP = 2;
 // Radio del mundo dentro del renderer (unidades de alto de escena, ver world.js)
 const WORLD_RADIUS = 0.19;
+// Por debajo de este ancho (px) el mundo va encima del texto en vez de a su lado
+const NARROW = 760;
+// En escritorio: radio del mundo en esta parada (fracción del alto de pantalla) y cuánto se
+// desplaza su centro respecto al de su zona (hacia la izquierda y hacia abajo, para no tapar el título)
+const NEAR_RADIUS = 0.47;
+const NEAR_SHIFT = { x: -0.07, y: 0.11 };
+// En móvil baja un poco, para asomar por debajo del título y esconderse tras el panel
+const NEAR_SHIFT_NARROW = { x: 0, y: 0.08 };
 const SECTIONS = ['building', 'learning', 'openTo', 'askMe'];
 
 /**
@@ -45,10 +53,16 @@ export default function About() {
       if (journeyState.fresh || !sim.zone) sim.zone = boxWithin(zone, b);
       const z = sim.zone;
       const H = b.height;
-      const radius = Math.max(60, Math.min(z.width * 0.44, z.height * 0.42));
+      const narrow = b.width < NARROW;
+      // En esta parada el mundo es enorme: llena su zona y se sale un poco de ella (por la izquierda
+      // y por abajo en escritorio; en móvil asoma tras el título y el panel)
+      const nearRadius = narrow ? Math.max(90, Math.min(b.width * 0.5, z.height * 0.72)) : H * NEAR_RADIUS;
+      // Visto desde otra parada conserva el tamaño con el que se colocó en el viaje
+      const farRadius = Math.max(60, Math.min(z.width * 0.44, z.height * 0.42));
       // La cámara del viaje necesita saber dónde queda en pantalla (unidades de alto, 0 = centro)
-      (shared.world ??= { x: 0, y: 0 }).x = (z.left + z.width / 2 - b.width / 2) / H;
-      shared.world.y = (z.top + z.height / 2) / H - 0.5;
+      const shift = narrow ? NEAR_SHIFT_NARROW : NEAR_SHIFT;
+      (shared.world ??= { x: 0, y: 0 }).x = (z.left + z.width / 2 - b.width / 2) / H + shift.x;
+      shared.world.y = (z.top + z.height / 2) / H - 0.5 + shift.y;
 
       // El mundo visto por la cámara del viaje; hasta que no lo tiene delante no se dibuja
       const seen = shared.worldSeen;
@@ -59,6 +73,8 @@ export default function About() {
         return 0;
       }
       const scale = Math.min(4, seen.scale);
+      // De lejos a cerca, el radio pasa del de fondo al de esta parada
+      const radius = lerp(farRadius, nearRadius, ramp(0.25, 1, scale));
       const c = sim.centre;
       c.x = seen.x;
       c.y = seen.y;
