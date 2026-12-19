@@ -5,9 +5,12 @@ import { well } from '../lib/gravityWell.js';
 const IDLE_MS = 2500;
 // Hasta dónde llega la atracción, en radios de la sombra; más lejos el cursor no se mueve
 const REACH = 5;
-// Velocidad de caída (px/s) a medio alcance y giro (rad/s) en el borde de la sombra
-const FALL_SPEED = 14;
-const SWIRL_SPEED = 1.1;
+// Velocidad de caída (px/s) y cuánto se desvía de lado respecto a lo que cae: cae casi recto,
+// con una curva leve
+const FALL_SPEED = 20;
+const SIDEWAYS = 0.22;
+// Cuánto se estira hacia el agujero negro al llegar a la sombra
+const STRETCH = 1.6;
 // Dentro de la sombra el cursor se encoge y se apaga; a esta fracción del radio ha desaparecido
 const SWALLOWED_AT = 0.3;
 // Al mover el ratón, fracción del camino de vuelta que recorre el cursor por fotograma
@@ -19,7 +22,7 @@ const ESCAPE = 0.28;
  * Los campos de texto conservan su cursor nativo (ver global.css).
  *
  * En la portada, si el ratón lleva un rato quieto cerca del agujero negro, el cursor dibujado cae
- * hacia él en espiral, más rápido cuanto más cerca, y desaparece en la sombra. Es sólo el dibujo:
+ * hacia él, cada vez más rápido y estirándose, y desaparece en la sombra. Es sólo el dibujo:
  * el puntero real no se mueve, y al mover el ratón (o pulsar) el cursor vuelve a su sitio.
  */
 export default function CustomCursor() {
@@ -34,16 +37,18 @@ export default function CustomCursor() {
     const drawn = { x: 0, y: 0 };
     let overLink = false;
     let visible = false;
-    // 'rest': sobre el puntero · 'fall': cayendo · 'escape': volviendo al puntero
+    // 'rest': sobre el puntero · 'fall': cayendo · 'gone': tragado · 'escape': volviendo al puntero
     let mode = 'rest';
     let idleTimer = 0;
     let raf = 0;
     let last = 0;
 
-    const place = (scale = 1, glow = 0) => {
+    // angle y stretch: hacia dónde y cuánto se estira (la marea del agujero negro)
+    const place = (scale = 1, glow = 0, angle = 0, stretch = 0) => {
       const dot = dotRef.current;
       if (!dot) return;
-      dot.style.transform = `translate(${drawn.x.toFixed(1)}px, ${drawn.y.toFixed(1)}px) translate(-50%, -50%) scale(${scale.toFixed(3)})`;
+      const pull = stretch > 0.01 ? ` rotate(${angle.toFixed(3)}rad) scale(${(1 + stretch).toFixed(3)}, ${(1 / (1 + stretch * 0.6)).toFixed(3)}) rotate(${(-angle).toFixed(3)}rad)` : '';
+      dot.style.transform = `translate(${drawn.x.toFixed(1)}px, ${drawn.y.toFixed(1)}px) translate(-50%, -50%)${pull} scale(${scale.toFixed(3)})`;
       // Al acercarse toma el color del disco
       dot.style.color = glow > 0.01 ? `color-mix(in oklch, oklch(0.86 0.1 150), oklch(0.8 0.17 55) ${(glow * 100).toFixed(0)}%)` : '';
     };
@@ -83,15 +88,20 @@ export default function CustomCursor() {
       if (d < reach) {
         // La atracción crece con el inverso del cuadrado de la distancia y es nula en el borde del alcance
         const fall = FALL_SPEED * ((reach / d) ** 2 - 1);
-        const swirl = SWIRL_SPEED * (well.r / d) ** 1.5;
         const nd = Math.max(well.r * SWALLOWED_AT, d - fall * dt);
-        const angle = Math.atan2(dy, dx) + swirl * dt;
+        const angle = Math.atan2(dy, dx) + ((fall * SIDEWAYS) / d) * dt;
         drawn.x = well.x + Math.cos(angle) * nd;
         drawn.y = well.y + Math.sin(angle) * nd;
         // Dentro de la sombra se encoge y se apaga
         const inside = Math.min(1, Math.max(0, (nd / well.r - SWALLOWED_AT) / (1 - SWALLOWED_AT)));
         dot.style.opacity = inside;
-        place(0.35 + 0.65 * inside, Math.min(1, Math.max(0, (well.r * 2.2 - nd) / (well.r * 1.2))));
+        const close = Math.min(1, Math.max(0, (well.r * 2.6 - nd) / (well.r * 1.6)));
+        place(0.35 + 0.65 * inside, close, angle, STRETCH * close * close);
+        // Tragado: ahí se queda hasta que se mueva el ratón
+        if (inside <= 0) {
+          mode = 'gone';
+          return;
+        }
       }
       raf = requestAnimationFrame(step);
     };
@@ -117,7 +127,7 @@ export default function CustomCursor() {
     const wake = () => {
       window.clearTimeout(idleTimer);
       idleTimer = window.setTimeout(onIdle, IDLE_MS);
-      if (mode === 'fall') {
+      if (mode === 'fall' || mode === 'gone') {
         mode = 'escape';
         run();
       }
