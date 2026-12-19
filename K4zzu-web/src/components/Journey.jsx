@@ -3,6 +3,7 @@ import { JourneyContext } from '../hooks/useJourney.js';
 import { useAnimationLoop } from '../hooks/useAnimationLoop.js';
 import { useMotion } from '../hooks/useMotion.js';
 import { clamp01, frameGate, sceneSize } from '../lib/scene.js';
+import { drawLensed } from '../lib/lens.js';
 import './Journey.css';
 
 // Fracción de un tramo que hay que recorrer para que, al soltar, la cámara siga hasta la otra parada
@@ -251,17 +252,23 @@ export default function Journey({ stops, navExtra, children }) {
         cv.height = s.size.H;
       }
       const ctx = cv.getContext('2d');
-      let first = true;
+      const hole = s.shared.hole;
+      // Se parte de negro y cada capa se suma quedándose con el píxel más claro
+      ctx.globalCompositeOperation = 'source-over';
+      ctx.clearRect(0, 0, cv.width, cv.height);
+      ctx.globalCompositeOperation = 'lighten';
       st.scenes.forEach((scene, i) => {
         if (!every[i]) return;
         if (animate) scene.layer.render(s.size, every[i]);
         else scene.layer.still(s.size);
-        // La primera capa sustituye el fotograma anterior; las demás se suman quedándose con el píxel más claro
-        ctx.globalCompositeOperation = first ? 'copy' : 'lighten';
         const shift = scene.layer.shift(s.size);
         const at = scene.layer.offset;
-        ctx.drawImage(scene.layer.canvas, at.x + shift.x, at.y + shift.y);
-        first = false;
+        // Lo que está más lejos que el agujero negro se ve a través de su lente (ver lens.js)
+        if (hole && scene.layer.depth > hole.depth) {
+          drawLensed(ctx, scene.layer.canvas, at.x + shift.x, at.y + shift.y, hole.x * s.size.H + s.size.W / 2, (hole.y + 0.5) * s.size.H, hole.r * s.size.H);
+        } else {
+          ctx.drawImage(scene.layer.canvas, at.x + shift.x, at.y + shift.y);
+        }
       });
     };
 

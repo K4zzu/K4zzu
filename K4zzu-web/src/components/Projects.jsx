@@ -282,6 +282,7 @@ export default function Projects({ selected, onSelect }) {
       }
       const sunX = b.left + (cx - anchor.x) * z + sx;
       const sunY = b.top + (cy - anchor.y) * z + sy0;
+      layer.depth = seen.depth;
       layer.anchor.x = toSceneX(sunX - b.left);
       layer.anchor.y = toSceneY(sunY - b.top);
       // Visto de lejos (desde otra parada), el sistema es un atajo para venir a ésta

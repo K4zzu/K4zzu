@@ -54,6 +54,8 @@
   background: transparent;
   color: var(--text);
   pointer-events: auto;
+  /* Se recoloca en cada fotograma: en su propia capa no obliga a repintar lo demás */
+  will-change: transform;
 }
 
 .planet__hit {
@@ -194,8 +196,9 @@
   box-sizing: border-box;
   inline-size: 100%;
   border: 1px solid var(--line-soft);
-  background: rgb(0 0 0 / 0.78);
-  backdrop-filter: blur(6px);
+  /* Fondo casi opaco en vez de desenfocar lo de detrás: sobre un canvas que cambia en cada
+     fotograma, backdrop-filter obliga a recalcular el desenfoque continuamente */
+  background: rgb(0 0 0 / 0.86);
   font-size: 0.875rem;
 }
 

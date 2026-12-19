@@ -143,7 +143,9 @@ html.k4-cursor *:not(input, textarea) {
   color: transparent;
 
   @media (prefers-reduced-motion: no-preference) {
-    animation: flow 18s linear infinite;
+    /* A pasos (20 por segundo) en vez de en cada fotograma: el degradado avanza tan despacio que
+       se ve igual, y el texto se repinta un tercio de las veces */
+    animation: flow 18s steps(360) infinite;
 
     :root[data-motion='paused'] & {
       animation-play-state: paused;

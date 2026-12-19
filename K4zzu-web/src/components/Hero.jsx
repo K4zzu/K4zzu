@@ -24,6 +24,9 @@ const ORBIT_PITCH_MAX = 1.15;
 // Elevación de la cámara sobre el disco en la portada (su seno es la inclinación con que se dibuja)
 const DISC_ELEVATION = Math.asin(0.21);
 const ORIGIN = { x: 0, y: 0 };
+// Radio de la sombra del agujero negro a tamaño real (unidades de alto de escena): el horizonte
+// (0,97 · R0 en blackHole.js) con el zoom final de su animación de entrada
+const SHADOW_RADIUS = 0.97 * 0.11 * 1.28;
 // Cuánto se desplaza la cámara con el ratón o la inclinación del móvil (en unidades del mundo):
 // lo que está a distancia 1 se mueve ese tanto del alto de la pantalla; lo lejano, menos
 const SWAY = { x: 0.035, y: 0.025 };
@@ -102,6 +105,9 @@ export default function Hero() {
       const behind = depth < 0.5;
       layer.anchor.x = x;
       layer.anchor.y = y;
+      layer.depth = depth;
+      // Dónde está el agujero negro y cuánto mide su sombra, para que tape y deforme lo que tiene detrás
+      shared.hole = behind ? null : { x, y, r: SHADOW_RADIUS * scale, depth };
 
       // Cuando la cámara se acerca a un astro del sistema, el agujero negro de fondo se apaga
       // para no competir con el primer plano
@@ -153,16 +159,28 @@ export default function Hero() {
   // Orbitar: mantener el clic sobre el fondo de la portada y arrastrar
   useEffect(() => {
     let drag = null;
+    let moved = false;
+    // El clic que cierra un arrastre no debe activar el atajo sobre el que empezó
+    const onClick = (e) => {
+      if (moved) {
+        moved = false;
+        e.stopPropagation();
+        e.preventDefault();
+      }
+    };
     const onDown = (e) => {
       if (e.pointerType !== 'mouse' || e.button !== 0) return;
-      if (!(e.target instanceof Element) || !e.target.classList.contains('stage__canvas')) return;
+      // Sobre el fondo, o sobre un astro lejano (que es un atajo: si se arrastra, no cuenta como clic)
+      if (!(e.target instanceof Element) || !e.target.matches('.stage__canvas, .stage__shortcut')) return;
       if (orbit.p > 0.05) return;
       drag = { x: e.clientX, y: e.clientY, yaw: orbit.yaw, pitch: orbit.pitch };
+      moved = false;
       document.documentElement.classList.add('k4-orbiting');
       e.preventDefault(); // sin selección de texto mientras se arrastra
     };
     const onMove = (e) => {
       if (!drag) return;
+      if (Math.hypot(e.clientX - drag.x, e.clientY - drag.y) > 5) moved = true;
       // Arrastrar mueve la escena con el puntero: la cámara orbita hacia el lado contrario
       orbit.yaw = drag.yaw + (e.clientX - drag.x) * ORBIT_YAW;
       orbit.pitch = Math.max(-ORBIT_PITCH_MAX, Math.min(ORBIT_PITCH_MAX, drag.pitch - (e.clientY - drag.y) * ORBIT_PITCH));
@@ -173,12 +191,14 @@ export default function Hero() {
       document.documentElement.classList.remove('k4-orbiting');
     };
     window.addEventListener('pointerdown', onDown);
+    window.addEventListener('click', onClick, true);
     window.addEventListener('pointermove', onMove, { passive: true });
     window.addEventListener('pointerup', onUp);
     window.addEventListener('pointercancel', onUp);
     return () => {
       onUp();
       window.removeEventListener('pointerdown', onDown);
+      window.removeEventListener('click', onClick, true);
       window.removeEventListener('pointermove', onMove);
       window.removeEventListener('pointerup', onUp);
       window.removeEventListener('pointercancel', onUp);

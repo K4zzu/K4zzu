@@ -41,6 +41,8 @@
   block-size: 100vh;
   block-size: 100svh;
   pointer-events: none;
+  /* Lo que cambia dentro de una capa no obliga a recalcular las demás */
+  contain: layout style;
 }
 
 .stage__nav {

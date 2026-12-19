@@ -25,13 +25,16 @@ const FAR = [
 ];
 // En pantallas estrechas el astro de fondo va a la derecha del título
 const FAR_NARROW = [FAR[0], { scale: 0.12, x: 0.6, y: -0.36 }, { scale: 0.26, x: 0.62, y: -0.37 }];
-// Dirección de la cámara al llegar a las paradas 1 y 2: [giro, cabeceo] en radianes. Cerca de media
-// vuelta por tramo: así el siguiente astro queda delante al salir y el anterior detrás al llegar.
-const HEADING = [[3.0, 0], [5.9, 0]];
-// En la última parada la dirección se elige para que el agujero negro también quede a la vista
-// (es el atajo para volver al inicio). Punto de pantalla donde se busca que caiga:
+// Giro de la cámara (radianes) al llegar a las paradas 1 y 2. Cerca de media vuelta por tramo: así
+// el siguiente astro queda delante al salir y el anterior detrás al llegar.
+const YAW = [3.0, 5.9];
+// En la última parada el giro se elige para que el agujero negro también quede a la vista (es el
+// atajo para volver al inicio). Punto de pantalla donde se busca que caiga (x: fracción del
+// semiancho; y: unidades de alto):
 const HOME_SPOT = { x: 0.76, y: -0.36 };
 const HOME_SPOT_NARROW = { x: -0.6, y: -0.27 };
+// Tamaño (respecto al real) entre el que debe verse el agujero negro desde la última parada
+const HOME_SIZE = [0.07, 0.13];
 // Cuánto retrocede la cámara al salir de cada parada, y a qué distancia pasa por el lado del destino
 const PULL_BACK = 2.5;
 const PASS_BY = 2.6;
@@ -53,7 +56,7 @@ function axes(f) {
   const r = unit(cross(DOWN, f));
   return { f, r, u: cross(f, r) };
 }
-const heading = ([yaw, pitch]) =>
+const heading = (yaw, pitch) =>
   axes([-Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), Math.cos(yaw) * Math.cos(pitch)]);
 
 /** Proyección de `point` para una cámara en `pos` con ejes `ax` que mira al punto de pantalla `at`. */
@@ -72,47 +75,60 @@ function projectWith(pos, ax, at, point, out = {}) {
   return out;
 }
 
-/** Encuadres de las cuatro paradas (posición, ejes, punto de mira y astro) para unas direcciones dadas. */
-function buildStops({ aspect, fit, nearY, screens }, headings) {
+/**
+ * Encuadres de las cuatro paradas (posición, ejes, punto de mira y astro) para unos giros dados.
+ *
+ * Todos los astros quedan a la misma altura en el mundo, repartidos alrededor: así, al orbitar en
+ * la portada, basta girar en horizontal para ir encontrándolos. Para conseguirlo, en cada parada
+ * la cámara cabecea lo justo para que el astro anterior, que está a su altura, se vea en lo alto
+ * de la pantalla (donde pide FAR).
+ */
+function buildStops({ aspect, fit, nearY, screens }, yaws, lastPitch = 0) {
   // En pantallas estrechas el astro que queda de fondo se ve más pequeño, para que quepa entero
   const shrink = Math.max(0.55, Math.min(1, aspect));
   const far = aspect < 0.8 ? FAR_NARROW : FAR;
-  const stops = [{ pos: [0, 0, -1 / fit], ax: heading([0, 0]), at: { x: 0, y: nearY }, target: BLACK_HOLE }];
+  const stops = [{ pos: [0, 0, -1 / fit], ax: heading(0, 0), at: { x: 0, y: nearY }, target: BLACK_HOLE }];
   for (let i = 0; i < LEGS; i++) {
     const prev = stops[i];
-    const ax = heading(headings[i]);
     const tx = (far[i].x * aspect) / 2 - screens[i].x;
     const ty = far[i].y - screens[i].y;
+    const distance = 1 / (far[i].scale * shrink);
+    // Cabeceo con el que el nuevo astro, a distancia 1, queda a la misma altura que el anterior
+    // (la última parada admite un pequeño cabeceo extra, ver findLastHeading)
+    const level = Math.atan((-ty * distance) / (distance - 1));
+    const ax = heading(yaws[i], level + (i === LEGS - 1 ? lastPitch : 0));
     // La cámara se coloca de modo que el astro anterior caiga en far[i]...
-    const pos = add(prev.target, mul(add(ax.f, add(mul(ax.r, tx), mul(ax.u, ty))), -1 / (far[i].scale * shrink)));
+    const pos = add(prev.target, mul(add(ax.f, add(mul(ax.r, tx), mul(ax.u, ty))), -distance));
     // ...y el nuevo astro queda justo delante, a distancia 1
     stops.push({ pos, ax, at: screens[i], target: add(pos, ax.f) });
   }
   return stops;
 }
 
-/** Dirección de la última parada con la que el agujero negro cae más cerca de su sitio en pantalla. */
+/**
+ * Giro (y pequeño cabeceo extra) de la última parada con los que el agujero negro cae más cerca
+ * de su sitio en pantalla.
+ */
 function findLastHeading(cfg) {
   const spot = cfg.aspect < 0.8 ? HOME_SPOT_NARROW : HOME_SPOT;
   const want = { x: (spot.x * cfg.aspect) / 2, y: spot.y };
   const seen = {};
   let best = [0, 0];
   let bestErr = Infinity;
-  const tryOne = (yaw, pitch) => {
-    const stops = buildStops(cfg, [...HEADING, [yaw, pitch]]);
-    const last = stops[LEGS];
-    projectWith(last.pos, last.ax, last.at, BLACK_HOLE, seen);
-    if (seen.depth <= 0.5) return;
-    const err = Math.hypot(seen.x - want.x, seen.y - want.y);
-    if (err < bestErr) {
-      bestErr = err;
-      best = [yaw, pitch];
+  for (let pitch = -0.3; pitch <= 0.3001; pitch += 0.05) {
+    for (let yaw = 0; yaw < Math.PI * 2; yaw += 0.02) {
+      const last = buildStops(cfg, [...YAW, yaw], pitch)[LEGS];
+      projectWith(last.pos, last.ax, last.at, BLACK_HOLE, seen);
+      if (seen.depth <= 0.5) continue;
+      // Además de caer en su sitio, debe verse lejano: ni tan grande que estorbe ni tan pequeño que no se vea
+      const size = Math.max(0, seen.scale - HOME_SIZE[1]) + Math.max(0, HOME_SIZE[0] - seen.scale);
+      const err = Math.hypot(seen.x - want.x, seen.y - want.y) + size * 3;
+      if (err < bestErr) {
+        bestErr = err;
+        best = [yaw, pitch];
+      }
     }
-  };
-  // Búsqueda gruesa en todas las direcciones y luego fina alrededor de la mejor
-  for (let yaw = 0; yaw < Math.PI * 2; yaw += 0.06) for (let pitch = -1.3; pitch <= 1.3; pitch += 0.06) tryOne(yaw, pitch);
-  const [y0, p0] = best;
-  for (let yaw = y0 - 0.06; yaw <= y0 + 0.06; yaw += 0.01) for (let pitch = p0 - 0.06; pitch <= p0 + 0.06; pitch += 0.01) tryOne(yaw, pitch);
+  }
   return best;
 }
 
@@ -176,7 +192,8 @@ export function createVoyage() {
         .join();
       if (nextKey !== key) {
         key = nextKey;
-        stops = buildStops(cfg, [...HEADING, findLastHeading(cfg)]);
+        const [lastYaw, lastPitch] = findLastHeading(cfg);
+        stops = buildStops(cfg, [...YAW, lastYaw], lastPitch);
         for (let i = 1; i <= LEGS; i++) voyage.targets[i] = stops[i].target;
       }
       const orbit = cfg.orbit;
@@ -191,8 +208,10 @@ export function createVoyage() {
       const behind = unit(sub(to.pos, to.target));
       let side = unit(cross(DOWN, unit(sub(to.target, from.pos))));
       if (dot(side, behind) < 0) side = mul(side, -1);
-      const p1 = add(from.pos, mul(from.ax.f, -PULL_BACK));
-      const p2 = add(to.target, mul(add(side, mul(behind, 0.5)), PASS_BY));
+      // (entre astros cercanos la curva se acorta, para no acercarse y volver a alejarse)
+      const gap = Math.hypot(...sub(to.target, from.pos));
+      const p1 = add(from.pos, mul(from.ax.f, -Math.min(PULL_BACK, gap * 0.4)));
+      const p2 = add(to.target, mul(add(side, mul(behind, 0.9)), Math.min(PASS_BY, gap * 0.45)));
       const k0 = (1 - t) ** 3;
       const k1 = 3 * t * (1 - t) ** 2;
       const k2 = 3 * t * t * (1 - t);

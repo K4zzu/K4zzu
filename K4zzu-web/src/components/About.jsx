@@ -64,6 +64,7 @@ export default function About() {
       c.y = seen.y;
       c.k = (radius / (WORLD_RADIUS * H)) * scale;
       c.amp = ramp(0.3, 0.9, seen.depth) * (shared.reveal ?? 1);
+      layer.depth = seen.depth;
       layer.anchor.x = seen.x;
       layer.anchor.y = seen.y;
       // Si ésta es la capa de más arriba en pantalla, pinta ella el cielo (ver Journey)

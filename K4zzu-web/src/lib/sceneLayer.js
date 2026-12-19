@@ -88,6 +88,8 @@ export function createSceneLayer({ create, extra = {}, stillFrame = 150 }) {
      * usan los astros de fondo: ocupan una esquina y dibujarlos a pantalla completa sale carísimo.
      */
     box: null,
+    /** Distancia de la cámara al astro de la capa. La fija la escena; decide qué queda detrás del agujero negro. */
+    depth: 0,
     /** Dónde va el canvas de la capa dentro de la escena completa (px). */
     get offset() {
       return win ? { x: win.left, y: win.top } : ORIGIN;

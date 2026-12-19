@@ -43,6 +43,8 @@
   line-height: 1.2;
   text-decoration: none;
   white-space: nowrap;
+  /* Se recoloca en cada fotograma: en su propia capa no obliga a repintar lo demás */
+  will-change: transform, opacity;
   transition: border-color 200ms, color 200ms, box-shadow 200ms;
 
   &:hover,
