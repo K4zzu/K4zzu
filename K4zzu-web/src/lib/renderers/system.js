@@ -25,6 +25,8 @@ export function createSystemRenderer(cv, opts) {
     HC[i] = floor(hash(i, 1) * 997); HS[i] = hash(i, 2); HD[i] = hash(i, 3); SP[i] = hash(i, 4) * Math.PI * 2;
   }
   const OFX = new Float32Array(N), OFY = new Float32Array(N), VX = new Float32Array(N), VY = new Float32Array(N);
+  // what each cell showed in the last frame: 1 = a planet or an orbit line, 0 = star, sun or empty space
+  const SOLID = new Uint8Array(N);
   let pmx = NaN, pmy = NaN, live = false;
 
   const off = document.createElement('canvas'); off.width = W; off.height = H;
@@ -155,7 +157,8 @@ export function createSystemRenderer(cv, opts) {
       lastBurst = sy0.burst;
     }
     const push = spd > 0.6;
-    // opts().mouseZone (optional, scene units): the pointer only scatters glyphs inside this circle
+    // The pointer scatters stars and the sun everywhere; planets and orbit lines only inside
+    // opts().mouseZone (optional circle in scene units), e.g. the planet shown in close-up
     const mz = opts().mouseZone, zx = mz ? mz.x * H + W / 2 : 0, zy = mz ? (mz.y + 0.5) * H : 0, zr2 = mz ? (mz.r * H) ** 2 : 0;
     if (push || live) {
       live = false;
@@ -164,7 +167,7 @@ export function createSystemRenderer(cv, opts) {
         if (push) {
           const ddx = OX + cc * CW + 3.5 + ox - mpx, ddy = OY + rr * CH + 5.5 + oy - mpy, d2 = ddx * ddx + ddy * ddy;
           const ex = OX + cc * CW + 3.5 - zx, ey = OY + rr * CH + 5.5 - zy;
-          if (d2 < RAD * RAD && (!mz || ex * ex + ey * ey < zr2)) {
+          if (d2 < RAD * RAD && (!SOLID[i] || !mz || ex * ex + ey * ey < zr2)) {
             const d = sqrt(d2) || 1, f = 1 - d / RAD, k = f * f * spd;
             vx += ddx / d * k * 0.5 + mvx * f * 0.25 + (HS[i] - 0.5) * k * 0.6;
             vy += ddy / d * k * 0.5 + mvy * f * 0.25 + (HD[i] - 0.5) * k * 0.6;
@@ -190,7 +193,7 @@ export function createSystemRenderer(cv, opts) {
     for (let i = 0; i < N; i++) {
       const Xi = (X[i] - vsx) / vz + vwx, Yi = (Y[i] - vsy) / vz + vwy;
       const x = Xi - cx0, y = Yi - cy0, r = sqrt(x * x + y * y) || 1e-6;
-      let h = 0, ph = 0, pal = WARM, dot = false;
+      let h = 0, ph = 0, pal = WARM, dot = false, solid = 0;
       if (r < SR) {
         const z = sqrt(1 - r * r / (SR * SR));
         const gran = 0.62 + 0.22 * sin(9 * x / SR + 1.7 * t + 3 * sin(7 * y / SR - t)) + 0.16 * sin(13 * y / SR - 1.3 * t);
@@ -207,7 +210,7 @@ export function createSystemRenderer(cv, opts) {
         // in a close-up the light swings round from the star to the front, so the body always shows a lit face
         const fr = k === solo ? front : 0, Lx = lx / ll * 0.89 * (1 - fr) - 0.56 * fr, Ly = ly / ll * 0.89 * (1 - fr) - 0.48 * fr, Lz = 0.45 + 0.225 * fr;
         const hb = shade(k, dx, dy, br, Lx, Ly, Lz, t) * (k === sel ? 1.2 : 0.95) * (k === solo ? 1 : rest);
-        if (hb > 0.02) { h = min(1, hb); pal = PAL; ph = PH; }
+        if (hb > 0.02) { h = min(1, hb); pal = PAL; ph = PH; solid = 1; }
         else if (k === sel && sy.ring !== false) {
           const q = (sqrt(d2) - br * (k === 2 ? 2.4 : 1.6)) / (br * 0.28), hr = 0.5 * exp(-q * q) * (0.7 + 0.3 * sin(t * 3));
           if (hr > h) { h = hr; pal = COOL; ph = atan2(dy, dx) + t; }
@@ -217,9 +220,10 @@ export function createSystemRenderer(cv, opts) {
         const xr = x * CT + y * ST, yr = -x * ST + y * CT;
         for (let k = 0; k < orbs.length; k++) {
           const o = orbs[k], ex = xr / o.rx, ey = yr / o.ry;
-          if (abs(sqrt(ex * ex + ey * ey) - 1) * o.ry < 0.0042 / vz) { dot = true; break; }
+          if (abs(sqrt(ex * ex + ey * ey) - 1) * o.ry < 0.0042 / vz) { dot = true; solid = 1; break; }
         }
       }
+      SOLID[i] = solid;
       h *= ss(0, 1, min(grow, sAmp) * 1.6 - HD[i] * 0.6);
       if (fAmp > 0 && r < FR * 3.4) { // the focused project: one large planet assembling at the centre
         let hf = shade(fi, x, y, FR, -0.56, -0.48, 0.675, t), pf = PH, pp = PAL;

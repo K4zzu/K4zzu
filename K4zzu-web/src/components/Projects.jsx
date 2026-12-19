@@ -63,7 +63,7 @@ export default function Projects({ selected, onSelect }) {
       hover: -1,
       // Factor de velocidad de las órbitas (1 = normal); baja suavemente al señalar un astro
       speed: 1,
-      // Zona de pantalla donde el ratón dispersa caracteres: el sol, o el astro en primer plano
+      // Zona de pantalla donde el ratón puede dispersar también astros y órbitas (ver update)
       mouseZone: { x: 0, y: 0, r: 0 },
       // Cámara: el ancla (-1 = centro del sistema, o el índice de un astro) se dibuja en el punto
       // (sx, sy) del escenario, ampliada e^lz. `near` va de 0 (vista del sistema) a 1 (sobre el astro).
@@ -263,7 +263,8 @@ export default function Projects({ selected, onSelect }) {
       // Esta capa pinta el cielo mientras está en pantalla, para que los astros tapen las estrellas
       shared.systemDrawn = true;
       layer.opts.stars = shared.stars || false;
-      // El ratón sólo dispersa los caracteres del sol; con un astro en primer plano, los de ese astro
+      // El ratón dispersa las estrellas y el sol. Los astros y las órbitas sólo dentro de esta zona:
+      // el sol en la vista del sistema, o el astro que está en primer plano
       const mz = s.mouseZone;
       if (s.near > 0.5) {
         mz.x = toSceneX(c.sx);
