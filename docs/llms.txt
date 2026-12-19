@@ -1,6 +1,6 @@
 # Juan Manuel — K4zzu
 
-> Personal portfolio of Juan Manuel (K4zzu), a developer working across software and electronics: automation, security and creative web. The page is drawn as animated ASCII art (a black hole, a star system and a ringed planet).
+> Personal portfolio of Juan Manuel (K4zzu), a developer working across software and electronics: automation, security and creative web. The page is a camera journey through a small universe drawn as animated ASCII art: a black hole (cover), a star system (projects), a living world (about) and a ringed planet (contact). Available in English and Spanish.
 
 ## Projects
 
@@ -9,6 +9,12 @@
 - [Nutripae](https://github.com/K4zzu/Nutripae): balanced-plate check for the school meal programme (PAE) in Neiva.
 - [Nfc_PokeDex](https://github.com/K4zzu/Nfc_PokeDex): Pokédex that registers Pokémon by scanning NFC tags from the browser. Live: https://k4zzu.github.io/Nfc_PokeDex/
 - [Qr-Maker](https://github.com/K4zzu/Qr-Maker): scannable QR codes drawn as dots over your own image, generated entirely in the browser. Live: https://k4zzu.github.io/Qr-Maker/
+
+## About
+
+- Building: software and electronics projects that combine automation, security and creativity.
+- Learning: offensive and defensive cybersecurity, applied electronics and networking.
+- Open to: open-source tools, cybersecurity projects, automation scripts, bots and hardware + software ideas.
 
 ## Contact
 

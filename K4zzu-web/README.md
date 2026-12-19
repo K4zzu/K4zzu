@@ -1,8 +1,11 @@
 # K4zzu web — Black Hole
 
 Portfolio de Juan Manuel (K4zzu) hecho con **React 19 + Vite** (JavaScript), a partir del diseño
-*Black Hole Animation Demo* de Claude Design. Tres escenas en ASCII animado dibujadas en `<canvas>`:
-un agujero negro (hero), un sistema estelar con los proyectos y un planeta con anillos donde orbitan los enlaces de contacto.
+*Black Hole Animation Demo* de Claude Design. Es un viaje por un pequeño universo dibujado en ASCII
+animado sobre un `<canvas>`: un agujero negro (portada), un sistema estelar con los proyectos, un
+mundo con el «sobre mí» y un planeta con anillos donde orbitan los enlaces de contacto.
+
+Publicado en **https://k4zzu.github.io/K4zzu/**.
 
 ## Scripts
 
@@ -21,7 +24,7 @@ No hace falta para publicar en `https://k4zzu.github.io/K4zzu/`. Sólo si cambia
 | Variable        | Uso                                                                    |
 | --------------- | ---------------------------------------------------------------------- |
 | `VITE_SITE_URL` | URL pública final (canonical, Open Graph, JSON-LD, sitemap). Con `/` final. |
-| `VITE_BASE`     | Ruta base si se publica en un subdirectorio (p. ej. `/K4zzu-web/`).    |
+| `VITE_BASE`     | Ruta base desde la que se sirve (por defecto `/K4zzu/`).               |
 
 ## Cómo funciona
 
@@ -87,9 +90,11 @@ scripts/prerender.js      inyecta el HTML renderizado en ../docs/index.html
 - HTML pre-renderizado: el contenido (h1, proyectos, enlaces) es visible para buscadores sin ejecutar JS.
 - Meta description, canonical, Open Graph / Twitter Card con `og-image.png` (1200×630), JSON-LD `ProfilePage` + `Person`, `robots.txt`, `sitemap.xml`, `llms.txt`, manifest.
 - Los canvas son decorativos (`aria-hidden`); el texto animado tiene su equivalente real oculto visualmente.
-- Con `prefers-reduced-motion: reduce` en el sistema, las animaciones se muestran como imagen estática.
+- Con `prefers-reduced-motion: reduce` en el sistema no hay viaje, balanceo ni recorrido: cada parada
+  se muestra como imagen estática.
+- Interfaz en inglés y español; el idioma elegido se refleja en `<html lang>`.
+- La captura ampliada de un proyecto es un `<dialog>` modal nativo.
 - Terminal con `<form>` nativo (seguro con IME), salida en `role="log"`, botones con `aria-pressed`.
-- Lighthouse (móvil): Accesibilidad 100 · Buenas prácticas 100 · SEO 100.
 
 ## Despliegue (GitHub Pages)
 
