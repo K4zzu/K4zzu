@@ -1,7 +1,9 @@
 import { useEffect, useMemo, useRef } from 'react';
 import { createBlackHoleRenderer } from '../lib/renderers/blackHole.js';
 import { createSceneLayer } from '../lib/sceneLayer.js';
-import { clamp01, lerp, smooth } from '../lib/scene.js';
+import { clamp01, smooth } from '../lib/scene.js';
+import { BLACK_HOLE, createVoyage } from '../lib/voyage.js';
+import { createStarfield } from '../lib/starfield.js';
 import { pointer } from '../lib/pointer.js';
 import { useJourney, useJourneyScene } from '../hooks/useJourney.js';
 import { PROFILE } from '../data/content.js';
@@ -12,24 +14,19 @@ import './Hero.css';
 const DISC_HALF_WIDTH = 0.76;
 // Ancho del disco respecto al de la pantalla cuando hay que encogerlo (pantallas estrechas)
 const DISC_COVER = 1.3;
-// Viaje de la cámara. Primero se aleja: el agujero negro se encoge hasta MID. Después se acerca al
-// sistema y el agujero queda de fondo en FAR. `scale` es respecto a su tamaño en la portada;
-// `x` es fracción del semiancho de la pantalla e `y` va en unidades de alto (0 = centro).
-const MID = { scale: 0.17, x: 0.34, y: -0.17 };
-const FAR = { scale: 0.11, x: 0.66, y: -0.34 };
-const PULL_BACK_UNTIL = 0.55;
-const APPROACH_FROM = 0.45;
 // Arrastrar con el ratón orbita la cámara: radianes de giro por px, e inclinación del disco por px
 const ORBIT_TILT = 0.006;
 const ORBIT_INC = 0.0035;
 const ORBIT_INC_RANGE = [-0.14, 0.72];
 // Radio (px) alrededor del agujero negro de fondo en el que el ratón lo "despierta" o lo agarra
 const WAKE_RADIUS = 260;
+const ORIGIN = { x: 0, y: 0 };
 const GRAB_RADIUS = 150;
 
 /**
- * Primera parada: el agujero negro. Al alejarse la cámara se encoge y queda como un punto lejano.
- * Manteniendo el clic y arrastrando se orbita a su alrededor.
+ * Primera parada: el agujero negro. Esta escena también lleva la cámara del viaje (voyage.js) y el
+ * campo de estrellas: coloca la cámara según el scroll y proyecta con ella el agujero negro y el cielo.
+ * Manteniendo el clic y arrastrando se orbita alrededor del agujero negro.
  */
 export default function Hero() {
   const journey = useJourney();
@@ -42,6 +39,9 @@ export default function Hero() {
     () => createSceneLayer({ create: createBlackHoleRenderer, extra: { view }, stillFrame: 330 }),
     [view],
   );
+  const voyage = useMemo(() => createVoyage(), []);
+  const stars = useMemo(() => createStarfield(), []);
+  const spot = useRef({}).current;
 
   useJourneyScene({
     order: 0,
@@ -55,12 +55,18 @@ export default function Hero() {
       const fit = Math.min(1, (aspect * 0.5 * DISC_COVER) / DISC_HALF_WIDTH);
       const nearY = -0.3 * (1 - fit);
 
-      // Los tamaños se interpolan en escala logarítmica (velocidad de zoom constante)
-      const back = smooth(clamp01(p / PULL_BACK_UNTIL));
-      const approach = smooth(clamp01((p - APPROACH_FROM) / (1 - APPROACH_FROM)));
-      const scale = fit * MID.scale ** back * (FAR.scale / MID.scale) ** approach;
-      const x = aspect * 0.5 * lerp(MID.x * back, FAR.x, approach);
-      const y = lerp(lerp(nearY, MID.y, back), FAR.y, approach);
+      // Cámara para este punto del viaje. `sys` y `dolly` los publica la escena del sistema: dónde queda
+      // su centro en pantalla y cuánto se ha acercado la cámara a un astro. A cambio recibe
+      // `systemSeen`: dónde y a qué tamaño ve el sistema la cámara del viaje (sin ese acercamiento).
+      voyage.update(p, { aspect, fit, nearY, sys: shared.sys || ORIGIN });
+      shared.systemSeen = voyage.project(voyage.system, (shared.systemSeen ??= {}));
+      if (shared.dolly) voyage.dolly(shared.dolly);
+      // El cielo lo pinta la capa del sistema cuando está en pantalla (así los astros lo tapan);
+      // si no, esta capa
+      shared.stars = stars.project(voyage.cam, size, now / 1000);
+      layer.opts.stars = shared.systemDrawn ? false : shared.stars;
+
+      const { x, y, scale } = voyage.project(BLACK_HOLE, spot);
 
       // Cuando la cámara se acerca a un astro del sistema, el agujero negro de fondo se apaga
       // para no competir con el primer plano

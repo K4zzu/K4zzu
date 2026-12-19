@@ -143,17 +143,28 @@ export function createSystemRenderer(cv, opts) {
     // a "burst" throws every glyph outwards; the spring below brings them back while the scene cross-dissolves
     const sy0 = opts().system;
     if (sy0 && sy0.burst !== lastBurst) {
-      if (lastBurst !== undefined) { for (let i = 0; i < N; i++) { VX[i] += (HS[i] - 0.5) * 70; VY[i] += (HD[i] - 0.5) * 70; } live = true; }
+      if (lastBurst !== undefined) {
+        // sy.burstZone (optional, scene units) limits the burst to a circle; sy.burstForce sets how far glyphs fly
+        const bz = sy0.burstZone, F = sy0.burstForce || 70, bx = bz ? bz.x * H + W / 2 : 0, by = bz ? (bz.y + 0.5) * H : 0, br2 = bz ? (bz.r * H) ** 2 : 0;
+        for (let i = 0, rr = 0; rr < ROWS; rr++) for (let cc = 0; cc < COLS; cc++, i++) {
+          if (bz) { const ex = OX + cc * CW + 3.5 - bx, ey = OY + rr * CH + 5.5 - by; if (ex * ex + ey * ey > br2) continue; }
+          VX[i] += (HS[i] - 0.5) * F; VY[i] += (HD[i] - 0.5) * F;
+        }
+        live = true;
+      }
       lastBurst = sy0.burst;
     }
     const push = spd > 0.6;
+    // opts().mouseZone (optional, scene units): the pointer only scatters glyphs inside this circle
+    const mz = opts().mouseZone, zx = mz ? mz.x * H + W / 2 : 0, zy = mz ? (mz.y + 0.5) * H : 0, zr2 = mz ? (mz.r * H) ** 2 : 0;
     if (push || live) {
       live = false;
       for (let i = 0, rr = 0; rr < ROWS; rr++) for (let cc = 0; cc < COLS; cc++, i++) {
         let ox = OFX[i], oy = OFY[i], vx = VX[i], vy = VY[i];
         if (push) {
           const ddx = OX + cc * CW + 3.5 + ox - mpx, ddy = OY + rr * CH + 5.5 + oy - mpy, d2 = ddx * ddx + ddy * ddy;
-          if (d2 < RAD * RAD) {
+          const ex = OX + cc * CW + 3.5 - zx, ey = OY + rr * CH + 5.5 - zy;
+          if (d2 < RAD * RAD && (!mz || ex * ex + ey * ey < zr2)) {
             const d = sqrt(d2) || 1, f = 1 - d / RAD, k = f * f * spd;
             vx += ddx / d * k * 0.5 + mvx * f * 0.25 + (HS[i] - 0.5) * k * 0.6;
             vy += ddy / d * k * 0.5 + mvy * f * 0.25 + (HD[i] - 0.5) * k * 0.6;
@@ -174,6 +185,8 @@ export function createSystemRenderer(cv, opts) {
     // amp (0..1) dissolves the whole system in and out; dim (0..1) fades everything except body `solo` (a close-up)
     const vw = sy.view || {}, vz = vw.z || 1, vwx = vw.wx || 0, vwy = vw.wy || 0, vsx = vw.sx || 0, vsy = vw.sy || 0;
     const sAmp = min(1 - ss(0, 0.55, fk), vw.amp ?? 1), solo = vw.solo ?? -1, rest = 1 - (vw.dim || 0), front = vw.front || 0;
+    // opts().stars: a projected star field ({L, g} per cell, see starfield.js), false for no stars, or unset for the built-in fixed ones
+    const sf = opts().stars, sfOn = !!sf && sf.L.length === N;
     for (let i = 0; i < N; i++) {
       const Xi = (X[i] - vsx) / vz + vwx, Yi = (Y[i] - vsy) / vz + vwy;
       const x = Xi - cx0, y = Yi - cy0, r = sqrt(x * x + y * y) || 1e-6;
@@ -220,8 +233,8 @@ export function createSystemRenderer(cv, opts) {
         const c = pal[h < 0.12 ? 0 : h < 0.26 ? 1 : h < 0.5 ? 2 : h < 0.76 ? 3 : 4], L = min(1, 0.55 + 0.6 * h);
         paint(i, gi, c[0] * L, c[1] * L, c[2] * L);
       } else if (dot) paint(i, cmap['.'], 96 * starIn, 70 * starIn, 150 * starIn);
-      else if (HS[i] < 0.003) {
-        const L = (0.55 + 0.35 * sin(t * 2.2 + SP[i])) * starIn, k = HC[i] % 3;
+      else if (sfOn ? sf.L[i] > 0 : sf === undefined && HS[i] < 0.003) {
+        const L = (sfOn ? sf.L[i] : 0.55 + 0.35 * sin(t * 2.2 + SP[i])) * starIn, k = sfOn ? sf.g[i] : HC[i] % 3;
         paint(i, cmap[k === 0 ? '.' : k === 1 ? '*' : '+'], 220 * L, 228 * L, 255 * L);
       }
     }

@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createSystemRenderer } from '../lib/renderers/system.js';
 import { createSceneLayer } from '../lib/sceneLayer.js';
-import { clamp01, easeInOutCubic, lerp, ramp, smooth } from '../lib/scene.js';
+import { clamp01, easeInOutCubic, lerp, ramp } from '../lib/scene.js';
 import { useJourney, useJourneyScene } from '../hooks/useJourney.js';
+import { useMotion } from '../hooks/useMotion.js';
 import { PROJECTS } from '../data/content.js';
 import './Projects.css';
 
@@ -17,11 +18,12 @@ const ORBITS = PROJECTS.map((_, i) => ({
 }));
 // Por debajo de este ancho (px) el panel va debajo del astro en vez de a su lado
 const NARROW = 760;
-// Viaje desde el agujero negro: a mitad de camino el sistema se ve de lejos (a este tamaño y
-// desplazado esta fracción del ancho/alto de la pantalla); después la cámara se acerca a él.
-const FAR_ZOOM = 0.32;
-const FAR_OFFSET = { x: -0.1, y: 0.07 };
-const APPROACH_FROM = 0.45;
+// Velocidad de las órbitas (rad/s) y cuánto se frenan mientras se señala un astro
+const ORBIT_SPEED = 0.12;
+const HOVER_SLOWDOWN = 0.12;
+// Al elegir un astro sus caracteres estallan un instante: fuerza, y radio respecto al del astro
+const BURST_FORCE = 28;
+const BURST_REACH = 2.1;
 // Duración (ms) del vuelo de la cámara hasta un astro, y de un astro a otro
 const FLY_MS = 1150;
 const HOP_MS = 950;
@@ -33,6 +35,7 @@ const pad = (i) => String(i + 1).padStart(2, '0');
  */
 export default function Projects({ selected, onSelect }) {
   const journey = useJourney();
+  const { paused } = useMotion();
   const rootRef = useRef(null);
   const headRef = useRef(null);
   const spaceRef = useRef(null);
@@ -47,15 +50,21 @@ export default function Projects({ selected, onSelect }) {
   const sim = useRef(null);
   if (!sim.current) {
     sim.current = {
-      orbits: ORBITS.map((o) => ({ ...o, px: 0, py: 0, pr: 0 })),
+      // px, py, pr: posición y radio en el sistema; vx, vy, vr: lo mismo tal como se ve en pantalla (unidades de escena)
+      orbits: ORBITS.map((o) => ({ ...o, px: 0, py: 0, pr: 0, vx: 0, vy: 0, vr: 0 })),
       // Lo que lee el renderer: centro y tamaño de la estrella, órbitas, astros y la cámara (view)
       sys: {
         x: 0, y: 0, sr: 0.08, tilt: -0.21, orbits: [], bodies: [], sel: -1, ring: false,
+        burst: 0, burstZone: { x: 0, y: 0, r: 0 }, burstForce: BURST_FORCE,
         view: { z: 1, wx: 0, wy: 0, sx: 0, sy: 0, amp: 0, solo: -1, dim: 0, front: 0 },
       },
       focusOn: false,
       focusIdx: 0,
       hover: -1,
+      // Factor de velocidad de las órbitas (1 = normal); baja suavemente al señalar un astro
+      speed: 1,
+      // Zona de pantalla donde el ratón dispersa caracteres: el sol, o el astro en primer plano
+      mouseZone: { x: 0, y: 0, r: 0 },
       // Cámara: el ancla (-1 = centro del sistema, o el índice de un astro) se dibuja en el punto
       // (sx, sy) del escenario, ampliada e^lz. `near` va de 0 (vista del sistema) a 1 (sobre el astro).
       cam: null,
@@ -63,20 +72,26 @@ export default function Projects({ selected, onSelect }) {
     };
   }
   const layer = useMemo(
-    () => createSceneLayer({ create: createSystemRenderer, extra: { system: sim.current.sys } }),
+    () => createSceneLayer({ create: createSystemRenderer, extra: { system: sim.current.sys, mouseZone: sim.current.mouseZone } }),
     [],
   );
 
   const focus = useCallback(
     (i) => {
       const s = sim.current;
+      // Al entrar en un astro desde la vista del sistema, sus caracteres estallan y se recomponen
+      if (!s.focusOn && !paused) {
+        const o = s.orbits[i];
+        Object.assign(s.sys.burstZone, { x: o.vx, y: o.vy, r: o.vr * BURST_REACH });
+        s.sys.burst++;
+      }
       s.focusOn = true;
       s.focusIdx = i;
       onSelect(i);
       setFocused(true);
       journey.repaint();
     },
-    [onSelect, journey],
+    [onSelect, journey, paused],
   );
 
   const unfocus = useCallback(() => {
@@ -113,7 +128,6 @@ export default function Projects({ selected, onSelect }) {
 
       // Lejos de esta parada (portada): ni contenido ni dibujo
       const here = p > 0.9;
-      root.style.visibility = p < 0.25 ? 'hidden' : 'visible';
       root.inert = !here;
       const narrow = b.width < NARROW;
       // En móvil el título deja su sitio al astro cuando la cámara se acerca
@@ -124,11 +138,6 @@ export default function Projects({ selected, onSelect }) {
       if (s.focusOn && (p < 0.97 || out > 40)) unfocus();
       // Con un astro en primer plano, un scroll corto sólo devuelve a la vista del sistema
       if (s.focusOn) shared.holdUntil = now + 1500;
-      if (p < 0.02) {
-        shared.near = 0;
-        return 0;
-      }
-
       // Geometría en px del escenario: zona del sistema y zona donde queda el astro enfocado
       const q = sp.getBoundingClientRect();
       let g = fo.getBoundingClientRect();
@@ -148,6 +157,20 @@ export default function Projects({ selected, onSelect }) {
       // El renderer trabaja en unidades del alto del escenario, con el origen en su centro
       const toSceneX = (x) => (x - b.width / 2) / H;
       const toSceneY = (y) => (y - H / 2) / H;
+      // La cámara del viaje necesita saber dónde queda el centro del sistema en pantalla
+      (shared.sys ??= { x: 0, y: 0 }).x = toSceneX(cx);
+      shared.sys.y = toSceneY(cy);
+      // El sistema visto por la cámara del viaje: posición en pantalla y tamaño aparente.
+      // Hasta que la cámara no lo tiene delante (y a cierta distancia) no se dibuja.
+      const seen = shared.systemSeen;
+      const drawn = !!seen && p >= 0.02 && seen.depth >= 0.3;
+      root.style.visibility = drawn && p > 0.25 ? 'visible' : 'hidden';
+      if (!drawn) {
+        shared.near = 0;
+        shared.dolly = null;
+        shared.systemDrawn = false;
+        return 0;
+      }
       const CT = Math.cos(sy.tilt);
       const ST = Math.sin(sy.tilt);
       sy.x = toSceneX(cx);
@@ -155,11 +178,13 @@ export default function Projects({ selected, onSelect }) {
       sy.sr = (R * 0.12) / H;
       sy.sel = s.focusOn ? -1 : s.hover;
 
-      // Las órbitas se detienen mientras se señala un astro o la cámara está acercada
+      // Las órbitas se frenan (sin pararse) mientras se señala un astro, para poder hacer clic,
+      // y se detienen con la cámara acercada
       const planets = planetRefs.current.filter(Boolean);
       const held = s.hover >= 0 || planets.some((el) => el.matches(':focus-visible'));
+      s.speed += ((held ? HOVER_SLOWDOWN : 1) - s.speed) * (animate ? 1 - Math.exp(-dt / 0.28) : 1);
       s.orbits.forEach((o, i) => {
-        if (animate && here && !held && s.near < 0.02) o.a += 0.12 * dt;
+        if (animate && here && s.near < 0.02) o.a += ORBIT_SPEED * s.speed * dt;
         const rx = R * o.k;
         const ry = rx * 0.45;
         const u = rx * Math.cos(o.a);
@@ -208,24 +233,47 @@ export default function Projects({ selected, onSelect }) {
       }
       const anchor = anchorAt(c.anchor);
 
-      // Viaje desde la portada: el sistema aparece pequeño y lejano, y luego la cámara se acerca
-      const approach = smooth(clamp01((p - APPROACH_FROM) / (1 - APPROACH_FROM)));
-      const z = FAR_ZOOM ** (1 - approach) * Math.exp(c.lz);
-      const sx = c.sx + FAR_OFFSET.x * b.width * (1 - approach);
-      const sy0 = c.sy + FAR_OFFSET.y * H * (1 - approach);
+      // Encuadre final = el del viaje (dónde y a qué tamaño ve la cámara el sistema) más el
+      // acercamiento a un astro. Al llegar a la parada el viaje deja el sistema en su sitio, a tamaño 1.
+      const zFocus = Math.exp(c.lz);
+      const z = Math.min(4, seen.scale) * zFocus;
+      const sx = c.sx + (seen.x - toSceneX(cx)) * H;
+      const sy0 = c.sy + (seen.y - toSceneY(cy)) * H;
+      // Acercarse a un astro equivale a mover la cámara hacia él: así el cielo también se desplaza
+      if (zFocus > 1.0005) {
+        shared.dolly = {
+          x: toSceneX(anchor.x) - shared.sys.x - (toSceneX(c.sx) - shared.sys.x) / zFocus,
+          y: toSceneY(anchor.y) - shared.sys.y - (toSceneY(c.sy) - shared.sys.y) / zFocus,
+          z: 1 - 1 / zFocus,
+        };
+      } else shared.dolly = null;
       const view = sy.view;
       view.z = z;
       view.wx = toSceneX(anchor.x);
       view.wy = toSceneY(anchor.y);
       view.sx = toSceneX(sx);
       view.sy = toSceneY(sy0);
-      view.amp = ramp(0.1, 0.4, p);
+      view.amp = ramp(0.3, 0.9, seen.depth) * ramp(0.2, 0.45, p);
       // De cerca, el resto del sistema se atenúa y la luz gira hacia el frente del astro elegido
       view.solo = s.focusIdx;
       view.dim = 0.88 * s.near;
       view.front = s.near;
       // El fondo (agujero negro) se apaga mientras la cámara está sobre un astro
       shared.near = s.near;
+      // Esta capa pinta el cielo mientras está en pantalla, para que los astros tapen las estrellas
+      shared.systemDrawn = true;
+      layer.opts.stars = shared.stars || false;
+      // El ratón sólo dispersa los caracteres del sol; con un astro en primer plano, los de ese astro
+      const mz = s.mouseZone;
+      if (s.near > 0.5) {
+        mz.x = toSceneX(c.sx);
+        mz.y = toSceneY(c.sy);
+        mz.r = (focusR * 2.6) / H;
+      } else {
+        mz.x = toSceneX((cx - anchor.x) * z + sx);
+        mz.y = toSceneY((cy - anchor.y) * z + sy0);
+        mz.r = (R * 0.12 * 2.6 * z + 24) / H;
+      }
 
       // Botones de los astros, colocados sobre el canvas
       const arrived = ramp(0.85, 1, p);
@@ -236,6 +284,9 @@ export default function Projects({ selected, onSelect }) {
         const d = Math.max(36, o.pr * 2.6) * z;
         const px = (o.px - anchor.x) * z + sx;
         const py = (o.py - anchor.y) * z + sy0;
+        o.vx = toSceneX(px);
+        o.vy = toSceneY(py);
+        o.vr = (o.pr * z) / H;
         el.firstElementChild.style.inlineSize = el.firstElementChild.style.blockSize = `${d.toFixed(0)}px`;
         el.style.transform = `translate(${px.toFixed(1)}px, ${py.toFixed(1)}px) translate(-50%, ${(-d / 2).toFixed(1)}px)`;
         el.style.opacity = (arrived * overview).toFixed(2);

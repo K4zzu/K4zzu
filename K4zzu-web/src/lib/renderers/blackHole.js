@@ -133,6 +133,8 @@ export function createBlackHoleRenderer(cv, opts) {
           OFX[i] = ox; OFY[i] = oy; VX[i] = vx; VY[i] = vy;
         }
       }
+      // opts().stars: a projected star field ({L, g} per cell, see starfield.js), false for no stars, or unset for the built-in fixed ones
+      const sf = opts().stars, sfOn = !!sf && sf.L.length === N;
       let count = 0, hsum = 0, hn = 0;
       // view (opcional) es la cámara: scale encoge o aleja la escena, x/y la desplazan (unidades de alto)
       const view = opts().view || {}, Z = zoom * (view.scale || 1), VX0 = view.x || 0, VY0 = view.y || 0;
@@ -205,8 +207,9 @@ export function createBlackHoleRenderer(cv, opts) {
           else paint(i, gi, 255 * L, 222 * L, 168 * L);
           count++; hsum += h; hn++;
         } else if (!shadow) {
-          if (HS[i] < 0.0025) {
-            const L = (0.55 + 0.35 * sin(t * 2.2 + SP[i])) * starIn * fade, k = HC[i] % 3;
+          const sL = sfOn ? sf.L[i] : sf === undefined && HS[i] < 0.0025 ? 0.55 + 0.35 * sin(t * 2.2 + SP[i]) : 0;
+          if (sL > 0) {
+            const L = sL * starIn * fade, k = sfOn ? sf.g[i] : HC[i] % 3;
             paint(i, G(k === 0 ? '.' : k === 1 ? '*' : '+'), 220 * L, 228 * L, 255 * L); count++;
           } else if (dustAmp > 0 && r > R0 * 1.05) {
             const q = yr / 0.045, pr = 0.09 * dustAmp * exp(-q * q) * (1 - ss(0.45, 0.8, abs(xr)));
