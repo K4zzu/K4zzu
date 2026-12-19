@@ -23,8 +23,6 @@ const ORBIT_PITCH = 0.004;
 const ORBIT_PITCH_MAX = 1.15;
 // Elevación de la cámara sobre el disco en la portada (su seno es la inclinación con que se dibuja)
 const DISC_ELEVATION = Math.asin(0.21);
-// Tramo del viaje en el que la órbita se deshace y la cámara vuelve a su ruta
-const ORBIT_FADE = 0.3;
 const ORIGIN = { x: 0, y: 0 };
 // Cuánto se desplaza la cámara con el ratón o la inclinación del móvil (en unidades del mundo):
 // lo que está a distancia 1 se mueve ese tanto del alto de la pantalla; lo lejano, menos
@@ -45,7 +43,7 @@ export default function Hero() {
   const [askTilt, setAskTilt] = useState(false);
   const view = useRef({ scale: 1, x: 0, y: 0, tilt: 0, inc: 0, dim: 0, compactHud: false }).current;
   // Órbita pedida con el ratón (la vista la sigue con un pequeño retardo) y estado para el arrastre
-  const orbit = useRef({ yaw: 0, pitch: 0, yawNow: 0, pitchNow: 0, p: 0, cx: 0, cy: 0, dragged: false }).current;
+  const orbit = useRef({ yaw: 0, pitch: 0, yawNow: 0, pitchNow: 0, p: 0, cx: 0, cy: 0 }).current;
   // El disco termina de abrirse hacia t≈8 s; el fotograma 330 (11 s) muestra la escena completa.
   const layer = useMemo(
     () => createSceneLayer({ create: createBlackHoleRenderer, extra: { view }, stillFrame: 330 }),
@@ -58,8 +56,10 @@ export default function Hero() {
   useJourneyScene({
     order: 0,
     layer,
-    update: ({ p: cam, rect, size, now, dt, animate, shared }) => {
-      const p = clamp01(cam);
+    update: (journeyState) => {
+      const { rect, size, now, dt, animate, shared } = journeyState;
+      // Lejanía de la portada: 0 en ella, 1 a partir de la siguiente parada
+      const p = 1 - journeyState.near(0);
       const aspect = size.W / size.H;
 
       // En pantallas estrechas el disco (≈1,5 veces el alto de ancho) no cabe: se encoge hasta
@@ -70,18 +70,22 @@ export default function Hero() {
       // Cámara para este punto del viaje. Las otras escenas publican dónde queda su astro en
       // pantalla (`sys`, `world`, `planet`) y cuánto se ha acercado la cámara a un astro (`dolly`). A cambio
       // reciben `systemSeen` / `worldSeen` / `planetSeen`: dónde y a qué tamaño los ve la cámara del viaje.
-      voyage.update(cam, { aspect, fit, nearY, screens: [shared.sys || ORIGIN, shared.world || ORIGIN, shared.planet || ORIGIN] });
       // Órbita pedida arrastrando: la cámara la sigue con un pequeño retardo, para que el giro sea
-      // fluido, y se deshace al emprender el viaje
+      // fluido. Los viajes salen de la portada (y vuelven a ella) tal como quedó orbitada.
       const follow = animate ? 1 - Math.exp(-dt / 0.12) : 1;
       orbit.yawNow += (orbit.yaw - orbit.yawNow) * follow;
       orbit.pitchNow += (orbit.pitch - orbit.pitchNow) * follow;
-      const hold = 1 - smooth(clamp01(cam / ORBIT_FADE));
-      if (hold > 0 && (orbit.yawNow || orbit.pitchNow)) voyage.orbit(orbit.yawNow * hold, orbit.pitchNow * hold);
+      voyage.update(journeyState.from, journeyState.to, journeyState.t, {
+        aspect,
+        fit,
+        nearY,
+        screens: [shared.sys || ORIGIN, shared.world || ORIGIN, shared.planet || ORIGIN],
+        orbit: { yaw: orbit.yawNow, pitch: orbit.pitchNow },
+      });
       // En la portada, los demás astros no se muestran hasta que la cámara se mueve: al emprender
       // el viaje o al orbitar
-      const orbited = (Math.abs(orbit.yawNow) + Math.abs(orbit.pitchNow)) * hold;
-      shared.reveal = Math.max(smooth(clamp01((cam - 0.02) / 0.18)), smooth(clamp01((orbited - 0.03) / 0.25)));
+      const orbited = Math.abs(orbit.yawNow) + Math.abs(orbit.pitchNow);
+      shared.reveal = Math.max(smooth(clamp01((p - 0.02) / 0.18)), smooth(clamp01((orbited - 0.03) / 0.25)));
       // Balanceo con el ratón / la inclinación: va antes de proyectar para que todo se mueva a la vez
       sway.update(dt, !animate);
       voyage.dolly({ x: sway.x * SWAY.x, y: sway.y * SWAY.y, z: 0 });
@@ -112,14 +116,14 @@ export default function Hero() {
       layer.opts.showHud = p < 0.02 && rect.width >= 600;
 
       // Al subir o bajar la cámara, el disco se ve más de frente o más de canto
-      view.inc = Math.abs(Math.sin(DISC_ELEVATION + orbit.pitchNow * hold)) - Math.sin(DISC_ELEVATION);
+      view.inc = Math.abs(Math.sin(DISC_ELEVATION + orbit.pitchNow)) - Math.sin(DISC_ELEVATION);
 
-      // Posición del agujero negro en pantalla (para agarrarlo y para saber si el ratón está cerca)
+      // Posición del agujero negro en pantalla
       orbit.p = p;
       orbit.cx = rect.left + rect.width / 2 + x * rect.height;
       orbit.cy = rect.top + rect.height / 2 + y * rect.height;
       // Visto de lejos, el agujero negro es un atajo de vuelta al inicio
-      placeShortcut(homeRef.current, orbit.cx - rect.left, orbit.cy - rect.top, DISC_HALF_WIDTH * scale * rect.height * 0.8, cam > 0.9 && !behind && !zooming);
+      placeShortcut(homeRef.current, orbit.cx - rect.left, orbit.cy - rect.top, DISC_HALF_WIDTH * scale * rect.height * 0.8, p > 0.9 && !behind && !zooming);
 
       const root = rootRef.current;
       if (root) {
@@ -133,7 +137,7 @@ export default function Hero() {
       const inView = !behind && onStage(rect, orbit.cx - rect.left, orbit.cy - rect.top, DISC_HALF_WIDTH * scale * rect.height);
       if (!inView && (shared.topOrder ?? 0) > 0) return 0;
       // De fondo y con la cámara parada basta con redibujarlo de vez en cuando
-      const resting = cam > 0.995 && Math.abs(cam - Math.round(cam)) < 0.005;
+      const resting = p > 0.995 && journeyState.resting;
       return resting && !zooming ? BACKGROUND_EVERY : 1;
     },
   });
@@ -143,16 +147,14 @@ export default function Hero() {
     let drag = null;
     const onDown = (e) => {
       if (e.pointerType !== 'mouse' || e.button !== 0) return;
-      if (!(e.target instanceof Element) || !(e.target.classList.contains('stage__canvas') || e.target === homeRef.current)) return;
+      if (!(e.target instanceof Element) || !e.target.classList.contains('stage__canvas')) return;
       if (orbit.p > 0.05) return;
       drag = { x: e.clientX, y: e.clientY, yaw: orbit.yaw, pitch: orbit.pitch };
-      orbit.dragged = false;
       document.documentElement.classList.add('k4-orbiting');
       e.preventDefault(); // sin selección de texto mientras se arrastra
     };
     const onMove = (e) => {
       if (!drag) return;
-      if (Math.hypot(e.clientX - drag.x, e.clientY - drag.y) > 5) orbit.dragged = true;
       // Arrastrar mueve la escena con el puntero: la cámara orbita hacia el lado contrario
       orbit.yaw = drag.yaw + (e.clientX - drag.x) * ORBIT_YAW;
       orbit.pitch = Math.max(-ORBIT_PITCH_MAX, Math.min(ORBIT_PITCH_MAX, drag.pitch - (e.clientY - drag.y) * ORBIT_PITCH));
@@ -187,10 +189,6 @@ export default function Hero() {
     e.preventDefault();
     journey.goTo(1);
   };
-  // Un clic en el agujero negro lejano vuelve al inicio; si se arrastró, era para orbitarlo
-  const goHome = () => {
-    if (!orbit.dragged) journey.goTo(0);
-  };
   const enableTilt = async () => {
     await sway.requestPermission();
     await requestMotionPermission();
@@ -199,7 +197,7 @@ export default function Hero() {
 
   return (
     <>
-    <button ref={homeRef} type="button" className="stage__shortcut" hidden aria-label={t.far.top} onClick={goHome} />
+    <button ref={homeRef} type="button" className="stage__shortcut" hidden aria-label={t.far.top} onClick={() => journey.goTo(0)} />
     <div ref={rootRef} className="stage__layer hero">
       <div className="hero__copy">
         {/* Contenido real e indexable; la versión animada es decorativa */}

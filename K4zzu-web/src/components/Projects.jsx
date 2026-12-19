@@ -105,15 +105,16 @@ export default function Projects({ selected, onSelect }) {
   useJourneyScene({
     order: 1,
     layer,
-    update: ({ p: cam, out, rect: b, now, dt, animate, shared }) => {
+    update: (journeyState) => {
+      const { out, rect: b, now, dt, animate, shared } = journeyState;
       const root = rootRef.current;
       const sp = spaceRef.current;
       const fo = focusRef.current;
       if (!root || !sp || !fo) return 0;
       const s = sim.current;
       const sy = s.sys;
-      // Cercanía a esta parada: 1 en ella, 0 a un tramo de distancia (hacia la portada o hacia contacto)
-      const p = clamp01(1 - Math.abs(cam - 1));
+      // Cercanía a esta parada: 1 en ella, 0 si la cámara no viene ni va hacia aquí
+      const p = journeyState.near(1);
 
       // Lejos de esta parada (portada): ni contenido ni dibujo
       const here = p > 0.9;
@@ -173,7 +174,7 @@ export default function Projects({ selected, onSelect }) {
       const held = s.hover >= 0 || planets.some((el) => el.matches(':focus-visible'));
       s.speed += ((held ? HOVER_SLOWDOWN : 1) - s.speed) * (animate ? 1 - Math.exp(-dt / 0.28) : 1);
       s.orbits.forEach((o, i) => {
-        if (animate && cam > 0.9 && s.near < 0.02) o.a += ORBIT_SPEED * s.speed * dt;
+        if (animate && s.near < 0.02) o.a += ORBIT_SPEED * s.speed * dt;
         const rx = R * o.k;
         const ry = rx * 0.45;
         const u = rx * Math.cos(o.a);
@@ -277,12 +278,12 @@ export default function Projects({ selected, onSelect }) {
       layer.anchor.x = toSceneX(sunX - b.left);
       layer.anchor.y = toSceneY(sunY - b.top);
       // Visto de lejos (desde otra parada), el sistema es un atajo para venir a ésta
-      const away = Math.abs(cam - 1) > 0.9;
+      const away = p < 0.1;
       placeShortcut(shortcutRef.current, sunX - b.left, sunY - b.top, R * z, away && (shared.reveal ?? 1) > 0.5);
       // Fuera de la vista no se dibuja
       if (away && !onStage(b, sunX - b.left, sunY - b.top, R * z * 1.1)) return 0;
       // De fondo y con la cámara parada basta con redibujarlo de vez en cuando
-      const resting = away && Math.abs(cam - Math.round(cam)) < 0.005;
+      const resting = away && journeyState.resting;
       return resting ? BACKGROUND_EVERY : 1;
     },
   });

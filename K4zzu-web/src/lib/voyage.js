@@ -5,9 +5,8 @@ import { clamp01, lerp, smooth } from './scene.js';
 // Ejes: x hacia la derecha, y hacia abajo, z hacia el fondo de la pantalla en la portada.
 //
 // Paradas: 0 agujero negro · 1 sistema de proyectos · 2 mundo «sobre mí» · 3 planeta de contacto.
-// `p` es la parada, con decimales entre paradas.
 //
-// Cada tramo: la cámara se aleja un poco del astro en el que está mientras gira hacia el siguiente,
+// Cada viaje, entre dos paradas cualesquiera: la cámara se aleja un poco del astro en el que está mientras gira hacia el siguiente,
 // que ya se ve pequeño a lo lejos; vuela hacia él, pasa por un lado y lo rodea hasta quedar de
 // frente, con el astro del que venía al fondo.
 //
@@ -117,6 +116,27 @@ function findLastHeading(cfg) {
   return best;
 }
 
+/**
+ * El encuadre de la portada tras orbitar alrededor del agujero negro: `yaw` lleva la cámara a un
+ * lado u otro y `pitch` por encima o por debajo del disco. Sigue mirando al agujero negro, así que
+ * giran el cielo y los demás astros.
+ */
+function orbited(stop, { yaw, pitch }) {
+  // Rotación de Rodrigues de `v` alrededor del eje unitario `k`
+  const turn = (v, k, angle) => {
+    const cos = Math.cos(angle);
+    const sin = Math.sin(angle);
+    return add(add(mul(v, cos), mul(cross(k, v), sin)), mul(k, dot(k, v) * (1 - cos)));
+  };
+  const r = turn(stop.ax.r, DOWN, yaw);
+  const spin = (v) => turn(turn(v, DOWN, yaw), r, pitch);
+  return {
+    ...stop,
+    pos: add(BLACK_HOLE, spin(sub(stop.pos, BLACK_HOLE))),
+    ax: { f: spin(stop.ax.f), r, u: spin(stop.ax.u) },
+  };
+}
+
 export function createVoyage() {
   // pos: posición; r, u, f: ejes derecha / abajo / frente; (ox, oy): punto de pantalla al que mira
   const cam = { pos: [0, 0, -1], r: [1, 0, 0], u: DOWN, f: [0, 0, 1], ox: 0, oy: 0 };
@@ -124,22 +144,33 @@ export function createVoyage() {
   let key = '';
   let stops = null;
 
+  /** Deja la cámara exactamente en el encuadre de una parada. */
+  const place = (stop) => {
+    cam.pos = stop.pos;
+    Object.assign(cam, stop.ax);
+    cam.ox = stop.at.x;
+    cam.oy = stop.at.y;
+    return voyage;
+  };
+
   const voyage = {
     cam,
     /** Posición en el mundo del astro de cada parada (salvo la 0, dependen del encuadre final). */
     targets: [BLACK_HOLE, [0, 0, 0], [0, 0, 0], [0, 0, 0]],
 
     /**
-     * Coloca la cámara para la posición `p` del recorrido.
-     * @param {number} p            0 = portada, 1 = sistema de proyectos, 2 = sobre mí, 3 = contacto
+     * Coloca la cámara en el viaje de la parada `a` a la parada `b` (cualesquiera, no hace falta
+     * que sean vecinas), en el punto `t` del trayecto (0 = en `a`, 1 = en `b`).
      * @param {object} cfg
      * @param {number} cfg.aspect   ancho / alto de la escena
      * @param {number} cfg.fit      tamaño del agujero negro en la portada (1, o menos en pantallas estrechas)
      * @param {number} cfg.nearY    altura del agujero negro en la portada (unidades de alto, 0 = centro)
      * @param {{x: number, y: number}[]} cfg.screens  punto de pantalla donde queda el astro de las
      *        paradas 1, 2 y 3 (unidades de alto, 0 = centro)
+     * @param {{yaw: number, pitch: number}} [cfg.orbit]  órbita alrededor del agujero negro en la
+     *        portada (ver Hero): la cámara sale de ahí, y vuelve ahí, tal como se dejó
      */
-    update(p, cfg) {
+    update(a, b, t, cfg) {
       const nextKey = [cfg.aspect, cfg.fit, cfg.nearY, ...cfg.screens.flatMap((s) => [s.x, s.y])]
         .map((v) => v.toFixed(3))
         .join();
@@ -148,11 +179,12 @@ export function createVoyage() {
         stops = buildStops(cfg, [...HEADING, findLastHeading(cfg)]);
         for (let i = 1; i <= LEGS; i++) voyage.targets[i] = stops[i].target;
       }
-
-      const leg = Math.min(LEGS - 1, Math.floor(Math.max(0, p)));
-      const t = clamp01(p - leg);
-      const from = stops[leg];
-      const to = stops[leg + 1];
+      const orbit = cfg.orbit;
+      const stopAt = (i) => (i === 0 && orbit && (orbit.yaw || orbit.pitch) ? orbited(stops[0], orbit) : stops[i]);
+      const from = stopAt(a);
+      if (a === b || t <= 0) return place(from);
+      const to = stopAt(b);
+      if (t >= 1) return place(to);
 
       // Curva: sale hacia atrás, pasa por un lado del destino (el mismo lado en el que acabará)
       // y termina frente a él
@@ -161,39 +193,17 @@ export function createVoyage() {
       if (dot(side, behind) < 0) side = mul(side, -1);
       const p1 = add(from.pos, mul(from.ax.f, -PULL_BACK));
       const p2 = add(to.target, mul(add(side, mul(behind, 0.5)), PASS_BY));
-      const a = (1 - t) ** 3;
-      const b = 3 * t * (1 - t) ** 2;
-      const c = 3 * t * t * (1 - t);
-      cam.pos = add(add(mul(from.pos, a), mul(p1, b)), add(mul(p2, c), mul(to.pos, t ** 3)));
+      const k0 = (1 - t) ** 3;
+      const k1 = 3 * t * (1 - t) ** 2;
+      const k2 = 3 * t * t * (1 - t);
+      cam.pos = add(add(mul(from.pos, k0), mul(p1, k1)), add(mul(p2, k2), mul(to.pos, t ** 3)));
 
       // La mirada pasa pronto al destino y ya no lo suelta: al rodearlo, el cielo gira detrás
       const turn = smooth(clamp01(t / TURN_UNTIL));
-      if (t >= 1) Object.assign(cam, to.ax);
-      else if (t <= 0) Object.assign(cam, from.ax);
-      else Object.assign(cam, axes(unit(sub(mix(from.target, to.target, turn), cam.pos))));
+      Object.assign(cam, axes(unit(sub(mix(from.target, to.target, turn), cam.pos))));
       cam.ox = lerp(from.at.x, to.at.x, turn);
       cam.oy = lerp(from.at.y, to.at.y, turn);
       return voyage;
-    },
-
-    /**
-     * Orbita la cámara alrededor del agujero negro: `yaw` la lleva a un lado u otro y `pitch` por
-     * encima o por debajo del disco. La cámara sigue mirando al mismo punto, así que giran el cielo
-     * y los demás astros.
-     */
-    orbit(yaw, pitch) {
-      // Rotación de Rodrigues de `v` alrededor del eje unitario `k`
-      const turn = (v, k, angle) => {
-        const cos = Math.cos(angle);
-        const sin = Math.sin(angle);
-        return add(add(mul(v, cos), mul(cross(k, v), sin)), mul(k, dot(k, v) * (1 - cos)));
-      };
-      const spin = (v) => turn(turn(v, DOWN, yaw), turn(cam.r, DOWN, yaw), pitch);
-      const r = turn(cam.r, DOWN, yaw);
-      cam.pos = add(BLACK_HOLE, spin(sub(cam.pos, BLACK_HOLE)));
-      cam.f = spin(cam.f);
-      cam.u = spin(cam.u);
-      cam.r = r;
     },
 
     /** Desplaza la cámara en sus propios ejes (derecha, abajo, frente): acercarse a un astro, balanceo. */

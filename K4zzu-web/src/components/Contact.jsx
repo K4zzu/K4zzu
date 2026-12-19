@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPlanetRenderer } from '../lib/renderers/planet.js';
 import { createSceneLayer } from '../lib/sceneLayer.js';
-import { BACKGROUND_EVERY, clamp01, onStage, placeShortcut, ramp } from '../lib/scene.js';
+import { BACKGROUND_EVERY, onStage, placeShortcut, ramp } from '../lib/scene.js';
 import { useJourney, useJourneyScene } from '../hooks/useJourney.js';
 import { useI18n } from '../hooks/useI18n.js';
 import { PROFILE, SOCIAL } from '../data/content.js';
@@ -76,13 +76,14 @@ export default function Contact({ onSelectProject }) {
   useJourneyScene({
     order: 3,
     layer,
-    update: ({ p: cam, rect: b, now, dt, animate, shared }) => {
+    update: (journeyState) => {
+      const { rect: b, now, dt, animate, shared } = journeyState;
       const root = rootRef.current;
       const o = orbitRef.current;
       if (!root || !o) return 0;
       const s = sim.current;
-      // Cercanía a esta parada: 0 en la parada anterior, 1 al llegar
-      const p = clamp01(cam - STOP + 1);
+      // Cercanía a esta parada: 1 en ella, 0 si la cámara no viene ni va hacia aquí
+      const p = journeyState.near(STOP);
       const here = p > 0.9;
       root.inert = !here;
       if (copyRef.current) copyRef.current.style.opacity = ramp(0.72, 0.97, p).toFixed(3);
@@ -139,10 +140,10 @@ export default function Contact({ onSelectProject }) {
       const px = b.width / 2 + seen.x * H;
       const py = H / 2 + seen.y * H;
       const size = pr * Math.min(4, seen.scale);
-      const far = cam < STOP - 0.9;
+      const far = p < 0.1;
       placeShortcut(shortcutRef.current, px, py, size * 1.6, far && (shared.reveal ?? 1) > 0.5);
       if (far && !onStage(b, px, py, size * 2)) return 0;
-      const resting = far && Math.abs(cam - Math.round(cam)) < 0.005;
+      const resting = far && journeyState.resting;
 
       // Los enlaces sociales orbitan el planeta; aparecen al llegar
       const arrived = ramp(0.85, 1, p);

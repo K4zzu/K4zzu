@@ -12,8 +12,9 @@ export const useJourney = () => useContext(JourneyContext);
  * @param {number}   scene.order   orden de dibujo (menor = más al fondo)
  * @param {object}   scene.layer   capa creada con createSceneLayer
  * @param {Function} scene.update  (state) => 0 si la capa no se dibuja, 1 si se dibuja cada fotograma,
- *                                 n > 1 si basta con redibujarla uno de cada n. `state` trae la posición
- *                                 de la cámara (p), el rectángulo del escenario, el tiempo, etc.
+ *                                 n > 1 si basta con redibujarla uno de cada n. `state` trae el viaje de
+ *                                 la cámara (from, to, t, near(parada), resting), el rectángulo del
+ *                                 escenario, el tiempo, etc.
  */
 export function useJourneyScene({ order, layer, update }) {
   const journey = useJourney();

@@ -16,12 +16,18 @@ const SCROLL_KEYS = new Set(['ArrowUp', 'ArrowDown', 'PageUp', 'PageDown', 'Home
 const TOUR_LEG_MS = 2600;
 const TOUR_PAUSE_MS = 700;
 const TOUR_HOME_MS = 4200;
+// Vuelo directo entre dos paradas que no son vecinas (p. ej. del final al inicio)
+const FLIGHT_MS = 3200;
 const easeInOut = (k) => (k < 0.5 ? 2 * k * k : 1 - (-2 * k + 2) ** 2 / 2);
 
 /**
  * El escenario: un canvas fijo a pantalla completa y una pista de scroll más alta que la pantalla.
- * La posición del scroll dentro de la pista es la posición de la cámara (`p`: 0 = primera parada,
- * 1 = segunda…). Cada escena hija se registra con useJourneyScene y decide qué dibujar para cada `p`.
+ * La posición del scroll dentro de la pista mueve la cámara de una parada a la siguiente. Cada escena
+ * hija se registra con useJourneyScene y decide qué dibujar según dónde esté la cámara: viaja de la
+ * parada `from` a la `to`, y `t` (0..1) es cuánto lleva recorrido.
+ *
+ * Saltar a una parada que no es vecina (menú, atajos) no pasa por las intermedias: la cámara hace
+ * un vuelo directo y el scroll se coloca ya en el destino.
  *
  * El scroll es el nativo (rueda, dedo, teclado, barra); sólo al soltarlo a medio tramo se completa
  * el viaje hasta la parada que corresponda.
@@ -52,10 +58,18 @@ export default function Journey({ stops, navExtra, children }) {
       dir: 1,
       touching: false,
       anim: null,
+      // Vuelo directo en curso: { from, to, t0, dur }
+      flight: null,
       // Viajes pendientes de un recorrido completo (ver tour)
       queue: [],
       // Lo que reciben las escenas en update(); `shared` les permite pasarse datos (p. ej. el zoom de enfoque)
-      state: { p: 0, raw: 0, out: 0, rect: null, size: null, now: 0, dt: 0, animate: true, shared: {} },
+      state: {
+        from: 0, to: 1, t: 0, resting: true, out: 0, rect: null, size: null, now: 0, dt: 0, animate: true, shared: {},
+        /** Cercanía de la cámara a una parada: 1 en ella, 0 si no es ni el origen ni el destino del viaje. */
+        near(stop) {
+          return stop === this.from ? 1 - this.t : stop === this.to ? this.t : 0;
+        },
+      },
     };
   }
 
@@ -73,6 +87,16 @@ export default function Journey({ stops, navExtra, children }) {
       return { top, leg, raw: Math.max(0, Math.min(last, y / leg)), out: y - leg * last };
     };
 
+    /** Vuelo directo de la parada `from` a la `to`; el scroll salta ya al destino. */
+    const flyTo = (to, from, dur = FLIGHT_MS) => {
+      const m = measure();
+      st.anim = null;
+      st.flight = { from, to, t0: performance.now(), dur };
+      st.lastStop = to;
+      window.scrollTo({ top: m.top + to * m.leg, behavior: 'instant' });
+      st.p = to;
+    };
+
     const goTo = (i) => {
       st.queue = [];
       const m = measure();
@@ -84,6 +108,11 @@ export default function Journey({ stops, navExtra, children }) {
         st.lastStop = i;
         return;
       }
+      // A una parada que no es vecina se va en vuelo directo, sin pasar por las de en medio
+      if (dist > 1.02) {
+        flyTo(i, Math.round(m.raw));
+        return;
+      }
       st.anim = { from, to, stop: i, t0: performance.now(), dur: 700 + 1500 * Math.min(1.5, dist) };
     };
 
@@ -91,6 +120,10 @@ export default function Journey({ stops, navExtra, children }) {
     const nextInQueue = () => {
       const step = st.queue.shift();
       if (!step) return;
+      if (step.fly != null) {
+        flyTo(step.fly, st.lastStop, step.dur);
+        return;
+      }
       const m = measure();
       const from = window.scrollY;
       st.anim = { from, to: step.stop == null ? from : m.top + step.stop * m.leg, stop: step.stop ?? st.lastStop, t0: performance.now(), dur: step.dur };
@@ -105,14 +138,14 @@ export default function Journey({ stops, navExtra, children }) {
       const here = Math.round(measure().raw);
       st.queue = [];
       for (let i = here + 1; i <= last; i++) st.queue.push({ stop: i, dur: TOUR_LEG_MS }, { stop: null, dur: TOUR_PAUSE_MS });
-      st.queue.push({ stop: 0, dur: TOUR_HOME_MS });
+      st.queue.push(here === 1 && last === 1 ? { stop: 0, dur: TOUR_HOME_MS } : { fly: 0, dur: TOUR_HOME_MS });
       st.anim = null;
       nextInQueue();
     };
 
     /** Al terminar un scroll: si quedó a medio tramo, completa el viaje. */
     const settle = () => {
-      if (st.anim || st.touching || pausedRef.current || !rootRef.current) return;
+      if (st.anim || st.flight || st.touching || pausedRef.current || !rootRef.current) return;
       const m = measure();
       if (m.out > 0) {
         st.lastStop = last;
@@ -160,8 +193,24 @@ export default function Journey({ stops, navExtra, children }) {
       const rect = cv.getBoundingClientRect();
       if (rect.height < 10) return;
       const s = st.state;
-      s.p = st.p;
-      s.raw = m.raw;
+      if (st.flight && animate) {
+        const f = st.flight;
+        const k = clamp01((now - f.t0) / f.dur);
+        s.from = f.from;
+        s.to = f.to;
+        s.t = easeInOut(k);
+        if (k >= 1) {
+          st.flight = null;
+          st.p = m.raw;
+          nextInQueue();
+        }
+      } else {
+        // Con el scroll: de una parada a la siguiente
+        s.from = Math.min(last - 1, Math.floor(st.p));
+        s.to = s.from + 1;
+        s.t = st.p - s.from;
+      }
+      s.resting = s.t < 0.005 || s.t > 0.995;
       s.out = m.out;
       s.rect = rect;
       s.size = sceneSize(rect.width, rect.height);
@@ -242,6 +291,7 @@ export default function Journey({ stops, navExtra, children }) {
 
     const cancel = () => {
       st.anim = null;
+      st.flight = null;
       st.queue = [];
     };
     // `scrollend` avisa cuando el scroll (y su inercia) ha parado; donde no existe se aproxima con una espera

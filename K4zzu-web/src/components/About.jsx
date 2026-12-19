@@ -1,7 +1,7 @@
 import { useMemo, useRef } from 'react';
 import { createWorldRenderer } from '../lib/renderers/world.js';
 import { createSceneLayer } from '../lib/sceneLayer.js';
-import { BACKGROUND_EVERY, clamp01, onStage, placeShortcut, ramp } from '../lib/scene.js';
+import { BACKGROUND_EVERY, onStage, placeShortcut, ramp } from '../lib/scene.js';
 import { useJourney, useJourneyScene } from '../hooks/useJourney.js';
 import { useI18n } from '../hooks/useI18n.js';
 import { pick } from '../i18n/strings.js';
@@ -30,12 +30,13 @@ export default function About() {
   useJourneyScene({
     order: STOP,
     layer,
-    update: ({ p: cam, rect: b, shared }) => {
+    update: (journeyState) => {
+      const { rect: b, shared } = journeyState;
       const root = rootRef.current;
       const zone = zoneRef.current;
       if (!root || !zone) return 0;
-      // Cercanía a esta parada: 1 en ella, 0 a un tramo de distancia (antes o después)
-      const p = clamp01(1 - Math.abs(cam - STOP));
+      // Cercanía a esta parada: 1 en ella, 0 si la cámara no viene ni va hacia aquí
+      const p = journeyState.near(STOP);
       root.inert = p <= 0.9;
       if (copyRef.current) copyRef.current.style.opacity = ramp(0.72, 0.97, p).toFixed(3);
 
@@ -69,11 +70,11 @@ export default function About() {
       // Visto de lejos (desde otra parada) es un atajo para venir aquí
       const sx = b.width / 2 + seen.x * H;
       const sy = H / 2 + seen.y * H;
-      const far = Math.abs(cam - STOP) > 0.9;
+      const far = p < 0.1;
       placeShortcut(shortcutRef.current, sx, sy, radius * scale * 1.3, far && (shared.reveal ?? 1) > 0.5);
       // Fuera de la vista no se dibuja
       if (far && !onStage(b, sx, sy, radius * scale * 2)) return 0;
-      const resting = far && Math.abs(cam - Math.round(cam)) < 0.005;
+      const resting = far && journeyState.resting;
       return resting ? BACKGROUND_EVERY : 1;
     },
   });
