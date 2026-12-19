@@ -52,7 +52,7 @@ export default function About() {
 
       // El mundo visto por la cámara del viaje; hasta que no lo tiene delante no se dibuja
       const seen = shared.worldSeen;
-      const drawn = !!seen && cam > STOP - 0.98 && seen.depth >= 0.3 && seen.scale < 4;
+      const drawn = !!seen && seen.depth >= 0.3 && seen.scale < 4;
       root.style.visibility = drawn && p > 0.3 ? 'visible' : 'hidden';
       if (!drawn) {
         placeShortcut(shortcutRef.current, 0, 0, 0, false);
@@ -63,7 +63,7 @@ export default function About() {
       c.x = seen.x;
       c.y = seen.y;
       c.k = (radius / (WORLD_RADIUS * H)) * scale;
-      c.amp = ramp(0.3, 0.9, seen.depth) * ramp(0.02, 0.2, clamp01(cam - STOP + 1));
+      c.amp = ramp(0.3, 0.9, seen.depth);
       layer.anchor.x = seen.x;
       layer.anchor.y = seen.y;
       // Si ésta es la capa de más arriba en pantalla, pinta ella el cielo (ver Journey)
@@ -75,8 +75,8 @@ export default function About() {
       const sy = H / 2 + seen.y * H;
       const far = Math.abs(cam - STOP) > 0.9;
       placeShortcut(shortcutRef.current, sx, sy, radius * scale * 1.3, far);
-      // Fuera de la vista no se dibuja (salvo que esta capa pinte el cielo)
-      if (far && shared.topOrder !== STOP && !onStage(b, sx, sy, radius * scale * 2)) return 0;
+      // Fuera de la vista no se dibuja
+      if (far && !onStage(b, sx, sy, radius * scale * 2)) return 0;
       if (Math.hypot(pointer.x - b.left - sx, pointer.y - b.top - sy) < radius * scale + WAKE_MARGIN) {
         sim.awakeUntil = now + 1500;
       }

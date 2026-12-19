@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPlanetRenderer } from '../lib/renderers/planet.js';
 import { createSceneLayer } from '../lib/sceneLayer.js';
-import { clamp01, ramp } from '../lib/scene.js';
-import { useJourneyScene } from '../hooks/useJourney.js';
+import { BACKGROUND_EVERY, clamp01, onStage, placeShortcut, ramp } from '../lib/scene.js';
+import { useJourney, useJourneyScene } from '../hooks/useJourney.js';
 import { useI18n } from '../hooks/useI18n.js';
 import { PROFILE, SOCIAL } from '../data/content.js';
 import Terminal from './Terminal.jsx';
@@ -40,6 +40,8 @@ async function copyText(text) {
  */
 export default function Contact({ onSelectProject }) {
   const { t } = useI18n();
+  const journey = useJourney();
+  const shortcutRef = useRef(null);
   const rootRef = useRef(null);
   const copyRef = useRef(null);
   const orbitRef = useRef(null);
@@ -117,18 +119,30 @@ export default function Contact({ onSelectProject }) {
 
       // El planeta visto por la cámara del viaje; hasta que no lo tiene delante no se dibuja
       const seen = shared.planetSeen;
-      const drawn = !!seen && cam > STOP - 0.98 && seen.depth >= 0.3 && seen.scale < 4;
+      const drawn = !!seen && seen.depth >= 0.3 && seen.scale < 4;
       root.style.visibility = drawn && p > 0.3 ? 'visible' : 'hidden';
-      if (!drawn) return 0;
+      if (!drawn) {
+        placeShortcut(shortcutRef.current, 0, 0, 0, false);
+        return 0;
+      }
       const c = s.centre;
       c.x = seen.x;
       c.y = seen.y;
       c.k = (pr / (0.19 * H)) * Math.min(4, seen.scale);
-      c.amp = ramp(0.3, 0.9, seen.depth) * ramp(0.02, 0.2, p);
+      c.amp = ramp(0.3, 0.9, seen.depth);
       layer.anchor.x = seen.x;
       layer.anchor.y = seen.y;
       // Si ésta es la capa de más arriba en pantalla, pinta ella el cielo (ver Journey)
       layer.opts.stars = (shared.topOrder === 3 && shared.stars) || false;
+
+      // Visto de lejos (desde otra parada) es un atajo para venir a ésta; fuera de la vista no se dibuja
+      const px = b.width / 2 + seen.x * H;
+      const py = H / 2 + seen.y * H;
+      const size = pr * Math.min(4, seen.scale);
+      const far = cam < STOP - 0.9;
+      placeShortcut(shortcutRef.current, px, py, size * 1.6, far);
+      if (far && !onStage(b, px, py, size * 2)) return 0;
+      const resting = far && Math.abs(cam - Math.round(cam)) < 0.005;
 
       // Los enlaces sociales orbitan el planeta; aparecen al llegar
       const arrived = ramp(0.85, 1, p);
@@ -137,7 +151,7 @@ export default function Contact({ onSelectProject }) {
       o.style.pointerEvents = arrived < 0.6 ? 'none' : 'auto';
       o.style.left = `${(b.width / 2 + seen.x * H).toFixed(1)}px`;
       o.style.top = `${(H / 2 + seen.y * H).toFixed(1)}px`;
-      if (arrived < 0.02) return 1;
+      if (arrived < 0.02) return resting ? BACKGROUND_EVERY : 1;
 
       // Con un enlace señalado la órbita se frena suavemente para poder pulsarlo; con el foco
       // del teclado se detiene del todo
@@ -170,6 +184,8 @@ export default function Contact({ onSelectProject }) {
   };
 
   return (
+    <>
+    <button ref={shortcutRef} type="button" className="stage__shortcut" hidden aria-label={t.far.contact} onClick={() => journey.goTo(STOP)} />
     <section ref={rootRef} className="stage__layer contact" aria-labelledby="contact-title">
       <ul ref={orbitRef} className="orbit" aria-label={t.contact.socials}>
         {SOCIAL.map((s, i) => (
@@ -213,5 +229,6 @@ export default function Contact({ onSelectProject }) {
       </div>
       </div>
     </section>
+    </>
   );
 }

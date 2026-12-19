@@ -174,7 +174,7 @@ export default function Projects({ selected, onSelect }) {
       // El sistema visto por la cámara del viaje: posición en pantalla y tamaño aparente.
       // Hasta que la cámara no lo tiene delante (y a cierta distancia) no se dibuja.
       const seen = shared.systemSeen;
-      const drawn = !!seen && cam >= 0.02 && seen.depth >= 0.3;
+      const drawn = !!seen && seen.depth >= 0.3;
       root.style.visibility = drawn && p > 0.25 ? 'visible' : 'hidden';
       if (!drawn) {
         shared.near = 0;
@@ -264,7 +264,7 @@ export default function Projects({ selected, onSelect }) {
       view.wy = toSceneY(anchor.y);
       view.sx = toSceneX(sx);
       view.sy = toSceneY(sy0);
-      view.amp = ramp(0.3, 0.9, seen.depth) * ramp(0.02, 0.2, cam);
+      view.amp = ramp(0.3, 0.9, seen.depth);
       // De cerca, el resto del sistema se atenúa y la luz gira hacia el frente del astro elegido
       view.solo = s.focusIdx;
       view.dim = 0.88 * s.near;
@@ -323,8 +323,8 @@ export default function Projects({ selected, onSelect }) {
       // Visto de lejos (desde otra parada), el sistema es un atajo para venir a ésta
       const away = Math.abs(cam - 1) > 0.9;
       placeShortcut(shortcutRef.current, sunX - b.left, sunY - b.top, R * z, away);
-      // Fuera de la vista no se dibuja (salvo que esta capa pinte el cielo)
-      if (away && shared.topOrder !== 1 && !onStage(b, sunX - b.left, sunY - b.top, R * z * 1.1)) return 0;
+      // Fuera de la vista no se dibuja
+      if (away && !onStage(b, sunX - b.left, sunY - b.top, R * z * 1.1)) return 0;
       // De fondo y con la cámara parada basta con redibujarlo de vez en cuando
       const resting = away && Math.abs(cam - Math.round(cam)) < 0.005;
       return resting && now > s.awakeUntil ? BACKGROUND_EVERY : 1;

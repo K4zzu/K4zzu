@@ -176,6 +176,26 @@ export function createVoyage() {
       return voyage;
     },
 
+    /**
+     * Orbita la cámara alrededor del agujero negro: `yaw` la lleva a un lado u otro y `pitch` por
+     * encima o por debajo del disco. La cámara sigue mirando al mismo punto, así que giran el cielo
+     * y los demás astros.
+     */
+    orbit(yaw, pitch) {
+      // Rotación de Rodrigues de `v` alrededor del eje unitario `k`
+      const turn = (v, k, angle) => {
+        const cos = Math.cos(angle);
+        const sin = Math.sin(angle);
+        return add(add(mul(v, cos), mul(cross(k, v), sin)), mul(k, dot(k, v) * (1 - cos)));
+      };
+      const spin = (v) => turn(turn(v, DOWN, yaw), turn(cam.r, DOWN, yaw), pitch);
+      const r = turn(cam.r, DOWN, yaw);
+      cam.pos = add(BLACK_HOLE, spin(sub(cam.pos, BLACK_HOLE)));
+      cam.f = spin(cam.f);
+      cam.u = spin(cam.u);
+      cam.r = r;
+    },
+
     /** Desplaza la cámara en sus propios ejes (derecha, abajo, frente): acercarse a un astro, balanceo. */
     dolly({ x, y, z }) {
       cam.pos = add(cam.pos, add(mul(cam.r, x), add(mul(cam.u, y), mul(cam.f, z))));

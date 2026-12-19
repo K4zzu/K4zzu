@@ -18,6 +18,7 @@ export const STRINGS = {
       top: 'Travel back to the black hole (start)',
       projects: 'Travel to the projects system',
       about: 'Travel to the about world',
+      contact: 'Travel to the contact planet',
     },
     projects: {
       title: 'Projects',
@@ -84,6 +85,7 @@ export const STRINGS = {
       top: 'Viajar de vuelta al agujero negro (inicio)',
       projects: 'Viajar al sistema de proyectos',
       about: 'Viajar al mundo de «sobre mí»',
+      contact: 'Viajar al planeta de contacto',
     },
     projects: {
       title: 'Proyectos',

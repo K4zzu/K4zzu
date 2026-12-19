@@ -121,9 +121,10 @@
 .hero__hint {
   display: none;
   position: absolute;
-  inset-block-end: 22px;
-  inset-inline-end: 24px;
+  inset-block-end: 50px;
+  inset-inline: 0;
   margin: 0;
+  text-align: center;
   font-size: 0.8125rem;
   color: var(--muted);
   opacity: 0.75;
