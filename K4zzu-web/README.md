@@ -23,22 +23,40 @@ No hace falta para publicar en `https://k4zzu.github.io/K4zzu/`. Sólo si cambia
 | `VITE_SITE_URL` | URL pública final (canonical, Open Graph, JSON-LD, sitemap). Con `/` final. |
 | `VITE_BASE`     | Ruta base si se publica en un subdirectorio (p. ej. `/K4zzu-web/`).    |
 
+## Cómo funciona
+
+Toda la página es un único escenario: un `<canvas>` fijo a pantalla completa y una pista de scroll
+más alta que la pantalla. La posición del scroll mueve una **cámara** por un espacio 3D con tres
+paradas (agujero negro → sistema de proyectos → planeta de contacto). Al soltar el scroll a medio
+tramo, la cámara completa el viaje. En el sistema, al elegir un astro la cámara vuela hasta él y
+aparece su panel.
+
+Con «reducir movimiento» activado no hay viaje: la escena salta de una parada a otra.
+
 ## Estructura
 
 ```
 src/
-  App.jsx                 composición de secciones
+  App.jsx                 paradas del viaje y composición
   entry-client.jsx        hidrata el HTML pre-renderizado (o monta en dev)
   entry-server.jsx        renderToString para el pre-render
   data/content.js         proyectos, redes y saludos (editar aquí el contenido)
-  components/             Hero, Typewriter, Projects, Contact, Terminal, Clock, CustomCursor, MotionProvider
+  components/
+    Journey.jsx           el escenario: lee el scroll, mueve la cámara y mezcla las capas
+    Hero.jsx              parada 0 · agujero negro; lleva la cámara 3D y las estrellas
+    Projects.jsx          parada 1 · sistema de proyectos y vuelo a cada astro
+    Contact.jsx           parada 2 · planeta de contacto, enlaces en órbita y terminal
+    Typewriter, Terminal, Clock, CustomCursor, MotionProvider
   hooks/
-    useAnimationLoop.js   rAF que se pausa fuera de pantalla (content-visibility / IntersectionObserver)
-    useAsciiScene.js      crea/redimensiona un renderer ASCII y avanza fotogramas
-    useMotion.js          contexto de pausa de animaciones
+    useJourney.js         registro de escenas en el escenario
+    useAnimationLoop.js   rAF que se pausa fuera de pantalla
+    useMotion.js          preferencia de movimiento reducido
   lib/
-    renderers/            blackHole.js, planet.js, system.js (portados del diseño)
-    pointer.js, scene.js  puntero compartido y utilidades de escena
+    voyage.js             recorrido y proyección de la cámara 3D
+    starfield.js          estrellas con profundidad
+    sceneLayer.js         una capa = un renderer ASCII en su propio canvas
+    renderers/            blackHole.js, system.js, planet.js (portados del diseño)
+    pointer.js, scene.js  puntero compartido y utilidades
 scripts/prerender.js      inyecta el HTML renderizado en ../docs/index.html
 ```
 

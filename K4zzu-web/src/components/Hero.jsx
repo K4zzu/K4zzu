@@ -55,25 +55,28 @@ export default function Hero() {
       const fit = Math.min(1, (aspect * 0.5 * DISC_COVER) / DISC_HALF_WIDTH);
       const nearY = -0.3 * (1 - fit);
 
-      // Cámara para este punto del viaje. `sys` y `dolly` los publica la escena del sistema: dónde queda
-      // su centro en pantalla y cuánto se ha acercado la cámara a un astro. A cambio recibe
-      // `systemSeen`: dónde y a qué tamaño ve el sistema la cámara del viaje (sin ese acercamiento).
-      voyage.update(p, { aspect, fit, nearY, sys: shared.sys || ORIGIN });
+      // Cámara para este punto del viaje. Las otras escenas publican dónde queda su astro en
+      // pantalla (`sys`, `planet`) y cuánto se ha acercado la cámara a un astro (`dolly`). A cambio
+      // reciben `systemSeen` / `planetSeen`: dónde y a qué tamaño los ve la cámara del viaje.
+      voyage.update(cam, { aspect, fit, nearY, sys: shared.sys || ORIGIN, planet: shared.planet || ORIGIN });
       shared.systemSeen = voyage.project(voyage.system, (shared.systemSeen ??= {}));
+      shared.planetSeen = voyage.project(voyage.planet, (shared.planetSeen ??= {}));
       if (shared.dolly) voyage.dolly(shared.dolly);
       // El cielo lo pinta la capa del sistema cuando está en pantalla (así los astros lo tapan);
       // si no, esta capa
       shared.stars = stars.project(voyage.cam, size, now / 1000);
-      layer.opts.stars = shared.systemDrawn ? false : shared.stars;
+      layer.opts.stars = shared.systemDrawn || shared.planetDrawn ? false : shared.stars;
 
-      const { x, y, scale } = voyage.project(BLACK_HOLE, spot);
+      // Si el agujero negro queda detrás de la cámara (o casi), no se dibuja
+      const { x, y, scale, depth } = voyage.project(BLACK_HOLE, spot);
+      const behind = depth < 0.5;
 
       // Cuando la cámara se acerca a un astro del sistema, el agujero negro de fondo se apaga
       // para no competir con el primer plano
       const near = shared.near || 0;
       const zooming = near > 0.001;
-      view.dim = near;
-      view.scale = scale;
+      view.dim = behind ? 1 : near;
+      view.scale = behind ? 0.01 : scale;
       view.x = x;
       view.y = y;
       view.compactHud = rect.width < 600;

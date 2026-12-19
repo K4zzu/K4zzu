@@ -1,6 +1,6 @@
 // Ringed planet drawn with the same per-cell "heat -> glyph + colour" technique as black-hole.js
 export function createPlanetRenderer(cv, opts) {
-  const W = opts().width || 1080, H = 960, CW = 7, CH = 11, COLS = Math.floor((W - 2) / 7), ROWS = 87, OX = 1, OY = 1, N = COLS * ROWS, FPS = 30;
+  const W = opts().width || 1080, H = opts().height || 960, CW = 7, CH = 11, COLS = Math.floor((W - 2) / 7), ROWS = Math.floor((H - 2) / 11), OX = 1, OY = 1, N = COLS * ROWS, FPS = 30;
   const { sin, cos, exp, sqrt, atan2, log, pow, abs, floor, min, max } = Math;
   const ss = (a, b, x) => { x = (x - a) / (b - a); x = x < 0 ? 0 : x > 1 ? 1 : x; return x * x * (3 - 2 * x); };
   const hash = (i, s) => { const v = sin(i * 12.9898 + s * 78.233) * 43758.5453; return v - floor(v); };
@@ -81,7 +81,10 @@ export function createPlanetRenderer(cv, opts) {
       }
     }
     const grow = min(1, t / 2.6), starIn = min(1, t / 0.6);
-    const pc = opts().centre || {}, pcx = pc.x || 0, pcy = pc.y || 0, pk = pc.k || 1;
+    // centre: where the planet is drawn (scene units), its scale k and amp (0..1), which dissolves it in and out
+    const pc = opts().centre || {}, pcx = pc.x || 0, pcy = pc.y || 0, pk = pc.k || 1, amp = min(grow, pc.amp ?? 1);
+    // opts().stars: a projected star field ({L, g} per cell, see starfield.js), false for no stars, or unset for the built-in fixed ones
+    const sf = opts().stars, sfOn = !!sf && sf.L.length === N;
     for (let i = 0; i < N; i++) {
       const x = (X[i] - pcx) / pk, y = (Y[i] - pcy) / pk, r = sqrt(x * x + y * y) || 1e-6;
       const xr = x * CA + y * SA, yr = -x * SA + y * CA, inP = r < RP;
@@ -107,14 +110,14 @@ export function createPlanetRenderer(cv, opts) {
         if (ring > body) ph = pr;
       }
       let h = 1 - (1 - body) * (1 - ring) * (1 - halo);
-      h *= ss(0, 1, grow * 1.6 - HD[i] * 0.6);
+      h *= ss(0, 1, amp * 1.6 - HD[i] * 0.6);
       if (h >= 0.07) {
         const set = LVI[min(3, floor(h * 3.6))], n = set.length;
         const gi = set[(((HC[i] + floor(ph * 1.6)) % n) + n) % n];
         const c = COL[h < 0.12 ? 0 : h < 0.26 ? 1 : h < 0.5 ? 2 : h < 0.76 ? 3 : 4], L = min(1, 0.55 + 0.6 * h);
         paint(i, gi, c[0] * L, c[1] * L, c[2] * L);
-      } else if (!inP && HS[i] < 0.003) {
-        const L = (0.55 + 0.35 * sin(t * 2.2 + SP[i])) * starIn, k = HC[i] % 3;
+      } else if (!inP && (sfOn ? sf.L[i] > 0 : sf === undefined && HS[i] < 0.003)) {
+        const L = (sfOn ? sf.L[i] : 0.55 + 0.35 * sin(t * 2.2 + SP[i])) * starIn, k = sfOn ? sf.g[i] : HC[i] % 3;
         paint(i, cmap[k === 0 ? '.' : k === 1 ? '*' : '+'], 220 * L, 228 * L, 255 * L);
       }
     }

@@ -3,12 +3,6 @@ import { pointer } from './pointer.js';
 // Las escenas se dibujan en una rejilla fija de 960 px de alto con celdas de 7 px de ancho.
 export const SCENE_H = 960;
 
-/** Ancho interno del canvas para que la rejilla ASCII cubra el aspecto del elemento. */
-export function sceneWidth(width, height) {
-  const cols = Math.ceil((SCENE_H * (width / Math.max(1, height))) / 7 / 2) * 2;
-  return Math.max(60, Math.min(400, cols)) * 7 + 2;
-}
-
 /**
  * Tamaño interno del canvas del escenario. En pantallas verticales se añaden filas para que
  * a lo ancho quepan unas 96 columnas; si no, cada carácter sería enorme y las escenas perderían detalle.
@@ -18,11 +12,6 @@ export function sceneSize(width, height) {
   const H = Math.max(SCENE_H, Math.min(1600, Math.ceil((96 * 7) / aspect / 2) * 2));
   const cols = Math.ceil((H * aspect) / 7 / 2) * 2;
   return { W: Math.max(60, Math.min(400, cols)) * 7 + 2, H };
-}
-
-/** ¿El rectángulo está (al menos en parte) dentro del viewport? */
-export function inViewport(rect) {
-  return rect.bottom > 0 && rect.top < window.innerHeight && rect.height >= 10;
 }
 
 /**

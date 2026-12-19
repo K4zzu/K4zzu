@@ -124,7 +124,8 @@ export default function Projects({ selected, onSelect }) {
       if (!root || !sp || !fo) return 0;
       const s = sim.current;
       const sy = s.sys;
-      const p = clamp01(cam);
+      // Cercanía a esta parada: 1 en ella, 0 a un tramo de distancia (hacia la portada o hacia contacto)
+      const p = clamp01(1 - Math.abs(cam - 1));
 
       // Lejos de esta parada (portada): ni contenido ni dibujo
       const here = p > 0.9;
@@ -132,7 +133,7 @@ export default function Projects({ selected, onSelect }) {
       const narrow = b.width < NARROW;
       // En móvil el título deja su sitio al astro cuando la cámara se acerca
       if (headRef.current) {
-        headRef.current.style.opacity = (ramp(0.5, 0.95, p) * (narrow ? 1 - ramp(0, 0.6, s.near) : 1)).toFixed(3);
+        headRef.current.style.opacity = (ramp(0.7, 0.97, p) * (narrow ? 1 - ramp(0, 0.6, s.near) : 1)).toFixed(3);
       }
       // Al irse de la parada (hacia cualquier lado) la cámara suelta el astro
       if (s.focusOn && (p < 0.97 || out > 40)) unfocus();
@@ -163,7 +164,7 @@ export default function Projects({ selected, onSelect }) {
       // El sistema visto por la cámara del viaje: posición en pantalla y tamaño aparente.
       // Hasta que la cámara no lo tiene delante (y a cierta distancia) no se dibuja.
       const seen = shared.systemSeen;
-      const drawn = !!seen && p >= 0.02 && seen.depth >= 0.3;
+      const drawn = !!seen && cam >= 0.02 && seen.depth >= 0.3;
       root.style.visibility = drawn && p > 0.25 ? 'visible' : 'hidden';
       if (!drawn) {
         shared.near = 0;
@@ -184,7 +185,7 @@ export default function Projects({ selected, onSelect }) {
       const held = s.hover >= 0 || planets.some((el) => el.matches(':focus-visible'));
       s.speed += ((held ? HOVER_SLOWDOWN : 1) - s.speed) * (animate ? 1 - Math.exp(-dt / 0.28) : 1);
       s.orbits.forEach((o, i) => {
-        if (animate && here && s.near < 0.02) o.a += ORBIT_SPEED * s.speed * dt;
+        if (animate && cam > 0.9 && s.near < 0.02) o.a += ORBIT_SPEED * s.speed * dt;
         const rx = R * o.k;
         const ry = rx * 0.45;
         const u = rx * Math.cos(o.a);
@@ -253,7 +254,7 @@ export default function Projects({ selected, onSelect }) {
       view.wy = toSceneY(anchor.y);
       view.sx = toSceneX(sx);
       view.sy = toSceneY(sy0);
-      view.amp = ramp(0.3, 0.9, seen.depth) * ramp(0.2, 0.45, p);
+      view.amp = ramp(0.3, 0.9, seen.depth) * ramp(0.2, 0.45, cam);
       // De cerca, el resto del sistema se atenúa y la luz gira hacia el frente del astro elegido
       view.solo = s.focusIdx;
       view.dim = 0.88 * s.near;
@@ -262,7 +263,7 @@ export default function Projects({ selected, onSelect }) {
       shared.near = s.near;
       // Esta capa pinta el cielo mientras está en pantalla, para que los astros tapen las estrellas
       shared.systemDrawn = true;
-      layer.opts.stars = shared.stars || false;
+      layer.opts.stars = (!shared.planetDrawn && shared.stars) || false;
       // El ratón dispersa las estrellas y el sol. Los astros y las órbitas sólo dentro de esta zona:
       // el sol en la vista del sistema, o el astro que está en primer plano
       const mz = s.mouseZone;
@@ -299,7 +300,8 @@ export default function Projects({ selected, onSelect }) {
         const by = Math.min(gy + focusR + 30, g.top - b.top + g.height - 40);
         back.style.transform = `translate(${gx.toFixed(1)}px, ${by.toFixed(1)}px) translate(-50%, 0)`;
       }
-      return 1;
+      // De fondo y en reposo (parada de contacto) basta con redibujarlo de vez en cuando
+      return cam > 1.995 ? 3 : 1;
     },
   });
 

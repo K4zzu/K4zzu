@@ -8,8 +8,7 @@ import Projects from './components/Projects.jsx';
 import Contact from './components/Contact.jsx';
 
 // Paradas del viaje de la cámara, en orden de scroll
-const STOPS = [{ id: 'top' }, { id: 'projects', label: 'projects' }];
-const LINKS = [{ href: '#contact', label: 'contact' }];
+const STOPS = [{ id: 'top' }, { id: 'projects', label: 'projects' }, { id: 'contact', label: 'contact' }];
 
 export default function App() {
   // El proyecto seleccionado se comparte: la terminal (`open <name>`) también lo cambia
@@ -23,11 +22,11 @@ export default function App() {
       <a className="skip-link" href="#projects">Skip to content</a>
       <CustomCursor />
       <main>
-        <Journey stops={STOPS} links={LINKS}>
+        <Journey stops={STOPS}>
           <Hero />
           <Projects selected={project} onSelect={setProject} />
+          <Contact onSelectProject={setProject} />
         </Journey>
-        <Contact onSelectProject={setProject} />
       </main>
     </MotionProvider>
   );

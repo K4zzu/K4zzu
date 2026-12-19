@@ -1,20 +1,17 @@
-.contact {
-  position: relative;
-  min-block-size: 100vh;
-  min-block-size: 100svh;
+/* Capa de contacto sobre el escenario */
+.contact .container {
+  max-inline-size: 1040px;
+}
+
+/* Título, terminal y pie: ocupan toda la capa */
+.contact__copy {
+  position: absolute;
+  inset: 0;
   display: flex;
   flex-direction: column;
   justify-content: space-between;
   gap: 24px;
-  padding-block: 72px 24px;
-  overflow: hidden;
-  background: #000;
-  content-visibility: auto;
-  contain-intrinsic-size: auto none auto 100vh;
-
-  .container {
-    max-inline-size: 1040px;
-  }
+  padding-block: 64px 24px;
 }
 
 .orbit {
@@ -73,6 +70,7 @@
 
 .contact__body {
   flex: 1;
+  min-block-size: 0;
   display: flex;
   flex-direction: column;
 }
@@ -93,10 +91,17 @@
     gap: 20px;
   }
 
+  .contact__copy {
+    gap: 12px;
+    padding-block-end: 16px;
+  }
+
+  /* El planeta se queda con el alto que sobre */
   .contact__zone {
     display: block;
-    flex: none;
-    block-size: 260px;
+    flex: 1 1 200px;
+    min-block-size: 150px;
+    max-block-size: 300px;
   }
 
   .terminal {
