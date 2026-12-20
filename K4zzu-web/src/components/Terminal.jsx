@@ -3,7 +3,7 @@ import { PROJECTS, SOCIAL } from '../data/content.js';
 import { useI18n } from '../hooks/useI18n.js';
 
 const MAX_LINES = 24;
-const QUICK = ['help', 'projects', 'about', 'github', 'linkedin', 'instagram', 'discord'];
+const QUICK = ['help', 'projects', 'about', 'tour', 'github', 'linkedin', 'instagram', 'discord'];
 const openTab = (url) => window.open(url, '_blank', 'noopener,noreferrer');
 
 /**

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { createPlanetRenderer } from '../lib/renderers/planet.js';
 import { createSceneLayer } from '../lib/sceneLayer.js';
 import { boxWithin, onStage, placeShortcut, ramp } from '../lib/scene.js';
@@ -22,8 +22,12 @@ const ORBIT_X_EXTENT = Math.hypot(TILT_COS, 0.28 * TILT_SIN);
 // Por debajo de este ancho (px) el planeta se coloca encima de la terminal
 const NARROW = 760;
 // Número de esta parada en el viaje
-// Año del aviso de copyright (fijo, para que el HTML pre-renderizado y el del navegador coincidan)
+// Año del aviso de copyright: el HTML pre-renderizado lleva el de la compilación y, una vez
+// hidratada la página, el navegador pone el año en curso (así no hay que tocarlo cada enero)
 const BUILD_YEAR = 2026;
+const noSubscription = () => () => {};
+const currentYear = () => Math.max(BUILD_YEAR, new Date().getFullYear());
+const buildYear = () => BUILD_YEAR;
 const STOP = 3;
 
 async function copyText(text) {
@@ -43,6 +47,7 @@ async function copyText(text) {
 export default function Contact({ onSelectProject }) {
   const { t } = useI18n();
   const journey = useJourney();
+  const year = useSyncExternalStore(noSubscription, currentYear, buildYear);
   const shortcutRef = useRef(null);
   const rootRef = useRef(null);
   const copyRef = useRef(null);
@@ -240,7 +245,7 @@ export default function Contact({ onSelectProject }) {
         />
         <footer className="site-footer">
           <span className="site-footer__sign">K4zzu · <Clock /></span>
-          <span>© {BUILD_YEAR} Juan Manuel · {t.contact.footer}</span>
+          <span>© {year} Juan Manuel · {t.contact.footer}</span>
         </footer>
       </div>
       </div>
