@@ -36,6 +36,8 @@ const TELEMETRY_MS = 100;
 // Cuánto se desplaza la cámara con el ratón o la inclinación del móvil (en unidades del mundo):
 // lo que está a distancia 1 se mueve ese tanto del alto de la pantalla; lo lejano, menos
 const SWAY = { x: 0.035, y: 0.025 };
+// Cuánto se aleja la cámara del agujero negro durante el colapso (unidades del mundo)
+const COLLAPSE_DISTANCE = 5;
 
 /**
  * Primera parada: el agujero negro. Esta escena también lleva la cámara del viaje (voyage.js) y el
@@ -105,6 +107,8 @@ export default function Hero() {
         screens: [shared.sys || ORIGIN, shared.world || ORIGIN, shared.planet || ORIGIN],
         orbit: { yaw: orbit.yawNow, pitch: orbit.pitchNow },
       });
+      // Colapso: la cámara se aleja para ver caer hasta lo más lejano y luego vuelve
+      if (journeyState.collapse && journeyState.collapse.away > 0) voyage.dolly({ x: 0, y: 0, z: -COLLAPSE_DISTANCE * journeyState.collapse.away });
       // Desde arriba los astros se verían diminutos: el vuelo dice cuánto agrandarlos
       let boost = 1;
       if (flying) {
@@ -137,7 +141,7 @@ export default function Hero() {
           voyage.project(sunk, seen);
           // Al acercarse a la cámara se vería enorme: se encoge a medida que cae y, al llegar, se
           // apaga del todo (las escenas apagan su astro cuando `depth` baja de 0,9 a 0,3)
-          seen.scale *= k * k;
+          seen.scale *= k ** 1.3;
           seen.depth = Math.min(seen.depth, 0.3 + 0.6 * clamp01(k / 0.3));
         } else {
           voyage.project(target, seen);

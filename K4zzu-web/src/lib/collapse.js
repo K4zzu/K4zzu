@@ -6,7 +6,7 @@
 // Todo son tiempos en ms desde que empieza el colapso.
 
 // El mundo cae al agujero negro
-const WORLD_MS = 5200;
+const WORLD_MS = 6800;
 // El agujero negro se traga a sí mismo
 const HOLE_MS = 1300;
 /** Momento en que ya no queda nada. */
@@ -33,6 +33,7 @@ const smooth = (k) => (k <= 0 ? 0 : k >= 1 ? 1 : k * k * (3 - 2 * k));
 /**
  * Estado del colapso en el instante `ms`.
  * - sink:    0..1, cuánto han caído los astros hacia el agujero negro (en el mundo 3D)
+ * - away:    0..1, cuánto se ha alejado la cámara del agujero negro
  * - pull:    0..1, cuánto se ha tragado del mundo: la imagen se deforma hacia el centro (infall.js)
  * - implode: 0..1, lo mismo para el propio agujero negro, cuando ya no queda nada más
  * - shake:   0..1, vibración de la cámara
@@ -46,8 +47,11 @@ const smooth = (k) => (k <= 0 ? 0 : k >= 1 ? 1 : k * k * (3 - 2 * k));
 export function collapseAt(ms, out = {}) {
   const q = clamp01(ms / WORLD_MS);
   // La caída se acelera: empieza despacio y termina de golpe
-  out.sink = clamp01(q / 0.8) ** 2;
-  out.pull = q * q * (0.25 + 0.75 * q);
+  out.sink = clamp01((q - 0.1) / 0.72) ** 2;
+  out.pull = q * q * q * (0.3 + 0.7 * q);
+  // La cámara se aleja pronto, para ver cómo cae hasta lo más lejano, y vuelve a acercarse a
+  // medida que queda menos por tragar
+  out.away = smooth(q / 0.2) * (1 - smooth((q - 0.42) / 0.58));
   const e = clamp01((ms - WORLD_MS) / HOLE_MS);
   out.implode = e * e * (0.4 + 0.6 * e);
   // La vibración crece con la absorción y es máxima cuando el agujero negro se consume

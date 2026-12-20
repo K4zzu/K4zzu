@@ -154,6 +154,8 @@ export default function Journey({ stops, navExtra, children }) {
       infall: null,
       shaking: false,
       ui: 1,
+      // Parada que refleja ahora la URL (-1: aún ninguna)
+      urlStop: -1,
       // Lo que reciben las escenas en update(); `shared` les permite pasarse datos (p. ej. el zoom de enfoque)
       state: {
         from: 0, to: 1, t: 0, resting: true, fresh: true, out: 0, rect: null, size: null, now: 0, dt: 0, animate: true, shared: {},
@@ -353,6 +355,15 @@ export default function Journey({ stops, navExtra, children }) {
         st.ui = ui;
         root.style.setProperty('--ui', ui.toFixed(3));
         root.classList.toggle('journey--void', ui < 0.05);
+      }
+
+      // La URL sigue a la cámara: al quedarse en una parada, sea con el menú, el scroll o un atajo,
+      // la dirección pasa a ser la de esa parada (#projects…; la portada va sin nada)
+      const here = Math.round(m.raw);
+      if (s.resting && !st.anim && !st.flight && Math.abs(m.raw - here) < 0.01 && here !== st.urlStop) {
+        st.urlStop = here;
+        const url = here ? `#${stops[here].id}` : location.pathname + location.search;
+        if ((location.hash || '') !== (here ? `#${stops[here].id}` : '')) history.replaceState(null, '', url);
       }
 
       // Las escenas colocan su contenido (DOM) en cada frame; el canvas se redibuja a 30 fps
@@ -581,7 +592,6 @@ export default function Journey({ stops, navExtra, children }) {
   const travel = (i) => (e) => {
     e.preventDefault();
     api.goTo(i);
-    history.replaceState(null, '', i ? `#${stops[i].id}` : location.pathname + location.search);
   };
 
   return (
