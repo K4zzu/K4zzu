@@ -1,10 +1,10 @@
 // El recorrido completo (agitar el móvil, o `tour` en la terminal): un vuelo libre de la cámara, que
 // no pasa por las secciones. Se eleva hasta ver todo lo que hay, baja y pasa junto a cada astro
-// (planeta de contacto, la Tierra, el sistema de proyectos) y termina frente al agujero negro, donde
-// empieza el colapso (collapse.js).
+// (planeta de contacto, la Tierra, el sistema de proyectos) y termina frente al agujero negro, a
+// cierta distancia, donde empieza el colapso (collapse.js).
 
 // Duración de cada tramo (ms): subir · planear arriba · bajar al planeta · a la Tierra · al sistema · al agujero negro
-const LEGS_MS = [3000, 1500, 2700, 2300, 2300, 3000];
+const LEGS_MS = [3000, 1500, 2700, 2300, 2300, 3600];
 /** Duración total del vuelo. */
 export const FLYOVER_MS = LEGS_MS.reduce((a, b) => a + b, 0);
 // A qué distancia pasa la cámara de cada astro, y cuánto por encima
@@ -46,8 +46,9 @@ export function createFlyover() {
      * @param {{pos: number[], at: {x: number, y: number}}} home  encuadre de la portada
      * @param {number[][]} targets  posición de los cuatro astros (el 0 es el agujero negro)
      * @param {number} aspect  ancho / alto de la escena
+     * @param {number} [endDistance]  cuánto más atrás que en la portada termina la cámara
      */
-    start(from, home, targets, aspect) {
+    start(from, home, targets, aspect, endDistance = 0) {
       const centre = mul(targets.reduce(add, [0, 0, 0]), 1 / targets.length);
       const spread = Math.max(...targets.map((t) => length(sub(t, centre))));
       // Distancia desde la que todo cabe en pantalla (el campo de visión cubre ±0,5 de alto)
@@ -69,7 +70,8 @@ export function createFlyover() {
         const side = turnY(flat(sub(prev, targets[i])), 0.9);
         keys.push({ pos: add(targets[i], add(mul(side, PASS_DISTANCE), mul(UP, PASS_HEIGHT))), look: targets[i], at: zero });
       }
-      keys.push({ pos: home.pos, look: targets[0], at: home.at });
+      // Termina lejos del agujero negro, de frente: desde ahí se ve empezar el colapso
+      keys.push({ pos: sub(home.pos, mul(home.ax.f, endDistance)), look: targets[0], at: home.at });
     },
 
     /** Coloca la cámara de `voyage` en el instante `ms` del vuelo. Devuelve `boost`: cuánto agrandar los astros. */

@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { createBlackHoleRenderer } from '../lib/renderers/blackHole.js';
 import { createSceneLayer } from '../lib/sceneLayer.js';
-import { clamp01, lerp, onStage, placeShortcut, smooth } from '../lib/scene.js';
+import { clamp01, onStage, placeShortcut, smooth } from '../lib/scene.js';
 import { createSway } from '../lib/sway.js';
 import { listenForShake, requestMotionPermission } from '../lib/shake.js';
 import { BLACK_HOLE, createVoyage } from '../lib/voyage.js';
@@ -13,6 +13,7 @@ import Typewriter from './Typewriter.jsx';
 import Telemetry from './Telemetry.jsx';
 import { well } from '../lib/gravityWell.js';
 import { createFlyover } from '../lib/flyover.js';
+import { COLLAPSE_DISTANCE } from '../lib/collapse.js';
 import './Hero.css';
 
 // Semiancho del disco de acreción ya abierto, en unidades del alto de la escena (ROUT · zoom final)
@@ -36,10 +37,8 @@ const TELEMETRY_MS = 100;
 // Cuánto se desplaza la cámara con el ratón o la inclinación del móvil (en unidades del mundo):
 // lo que está a distancia 1 se mueve ese tanto del alto de la pantalla; lo lejano, menos
 const SWAY = { x: 0.035, y: 0.025 };
-// Cuánto se aleja la cámara del agujero negro durante el colapso (unidades del mundo)
-const COLLAPSE_DISTANCE = 5;
-// Dónde espera cada astro (sistema, Tierra, planeta de contacto) antes de caer al agujero negro:
-// ángulo en pantalla (rad, 0 = derecha, positivo hacia abajo) y distancia a él (unidades del mundo)
+// Por dónde cae cada astro (sistema, Tierra, planeta de contacto) al agujero negro: ángulo en
+// pantalla al empezar la espiral (rad, 0 = derecha, positivo hacia abajo) y su radio (unidades del mundo)
 const COLLAPSE_STAGE = [{ angle: 0.5, radius: 2.7 }, { angle: 2.75, radius: 3.1 }, { angle: -1.35, radius: 2.4 }];
 
 /**
@@ -71,6 +70,7 @@ export default function Hero() {
   const spot = useRef({}).current;
   // Colapso (ver collapse.js): posición hundida de cada astro, y si ya se relanzó la portada
   const sunk = useRef([0, 0, 0]).current;
+  const falls = useRef([]).current;
   const rebirth = useRef({ active: false, done: false }).current;
   // Cambia al renacer la página: vuelve a montar el saludo para que se escriba de nuevo
   const [epoch, setEpoch] = useState(0);
@@ -115,7 +115,7 @@ export default function Hero() {
       // Desde arriba los astros se verían diminutos: el vuelo dice cuánto agrandarlos
       let boost = 1;
       if (flying) {
-        if (takeoff) flyover.start(takeoff, voyage.home(), voyage.targets, aspect);
+        if (takeoff) flyover.start(takeoff, voyage.home(), voyage.targets, aspect, COLLAPSE_DISTANCE);
         boost = flyover.at(journeyState.cine, voyage).boost;
       } else if (flyover.ready) {
         flyover.reset();
@@ -136,18 +136,32 @@ export default function Hero() {
         const target = voyage.targets[i + 1];
         const seen = (shared[seenKeys[i]] ??= {});
         if (swallowing) {
-          // Primero la gravedad arrastra cada astro desde donde esté hasta los alrededores del
-          // agujero negro, a la vista de la cámara (que mira de frente: su plano es el x-y del mundo)
           const stage = COLLAPSE_STAGE[i];
-          const gather = smooth(clamp01(collapse.progress / 0.2));
-          // Luego caen en espiral, uno detrás de otro, despacio al principio y de golpe al final
-          const fall = clamp01((collapse.progress - 0.2 - 0.14 * i) / 0.32);
-          const k = 1 - fall * fall;
-          const angle = stage.angle + 2.4 * fall * fall;
           const squeeze = Math.min(1, aspect * 0.85);
-          sunk[0] = lerp(target[0], Math.cos(angle) * stage.radius * k * squeeze, gather);
-          sunk[1] = lerp(target[1], Math.sin(angle) * stage.radius * k * 0.8, gather);
-          sunk[2] = lerp(target[2], 0, gather);
+          // De dónde sale: de donde está, si se ve desde aquí; si no, de fuera de la pantalla, por
+          // el lado por el que va a caer. Se decide una vez, al empezar
+          const from = (falls[i] ??= [0, 0, 0]);
+          if (!falls.ready) {
+            voyage.project(target, seen);
+            const inSight = seen.depth > 1 && Math.abs(seen.x) < aspect / 2 + 0.05 && Math.abs(seen.y) < 0.55;
+            const edge = 4.2 + Math.max(aspect, 1) * 3;
+            from[0] = inSight ? target[0] : Math.cos(stage.angle - 0.5) * edge;
+            from[1] = inSight ? target[1] : Math.sin(stage.angle - 0.5) * edge;
+            from[2] = inSight ? target[2] : 0;
+            if (i === 2) falls.ready = true;
+          }
+          // Cae en espiral hacia el agujero negro, uno detrás de otro: parte del reposo y acelera,
+          // como arrastrado por la gravedad. La espiral va en el plano que mira la cámara (x-y)
+          const fall = clamp01((collapse.progress - 0.02 - 0.11 * i) / 0.64);
+          const k = 1 - fall * fall;
+          const angle = stage.angle + 2.6 * fall * fall;
+          const swirlX = Math.cos(angle) * stage.radius * k * squeeze;
+          const swirlY = Math.sin(angle) * stage.radius * k * 0.8;
+          // Al principio manda el punto de partida; a medio camino ya va por la espiral
+          const own = 1 - smooth(clamp01(fall / 0.55));
+          sunk[0] = swirlX + (from[0] - Math.cos(stage.angle) * stage.radius * squeeze) * own;
+          sunk[1] = swirlY + (from[1] - Math.sin(stage.angle) * stage.radius * 0.8) * own;
+          sunk[2] = from[2] * own;
           voyage.project(sunk, seen);
           // Se encoge al caer y, al llegar a la sombra, se apaga del todo (las escenas apagan su
           // astro cuando `depth` baja de 0,9 a 0,3)
@@ -178,7 +192,10 @@ export default function Hero() {
         // Las estrellas ya no dependen de la entrada del agujero negro: vuelven solas (collapse.gain)
         layer.opts.starsLit = true;
       }
-      if (!collapse) rebirth.active = false;
+      if (!collapse) {
+        rebirth.active = false;
+        falls.ready = false;
+      }
       if (collapse && collapse.over && !collapse.empty && !rebirth.done) {
         rebirth.done = true;
         layer.restart();

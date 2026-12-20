@@ -5,8 +5,10 @@
 //
 // Todo son tiempos en ms desde que empieza el colapso.
 
+/** Distancia (unidades del mundo) desde la que la cámara ve empezar el colapso: ahí la deja el vuelo. */
+export const COLLAPSE_DISTANCE = 5;
 // El mundo cae al agujero negro
-const WORLD_MS = 6800;
+const WORLD_MS = 8200;
 // El agujero negro se traga a sí mismo
 const HOLE_MS = 1300;
 /** Momento en que ya no queda nada. */
@@ -49,13 +51,13 @@ export function collapseAt(ms, out = {}) {
   // La caída se acelera: empieza despacio y termina de golpe
   out.progress = q;
   out.pull = q * q * q * (0.3 + 0.7 * q);
-  // La cámara se aleja pronto, para ver cómo cae hasta lo más lejano, y vuelve a acercarse a
-  // medida que queda menos por tragar
-  out.away = smooth(q / 0.2) * (1 - smooth((q - 0.42) / 0.58));
+  // La cámara empieza lejos (ahí la deja el vuelo), para ver cómo cae hasta lo más lejano, y se
+  // acerca a medida que queda menos por tragar
+  out.away = 1 - smooth((q - 0.36) / 0.64);
   const e = clamp01((ms - WORLD_MS) / HOLE_MS);
   out.implode = e * e * (0.4 + 0.6 * e);
   // La vibración crece con la absorción y es máxima cuando el agujero negro se consume
-  out.shake = ms >= SUCK_MS ? Math.max(0, 1 - (ms - SUCK_MS) / 260) : 0.12 * smooth(q / 0.25) + 0.48 * q * q + 0.4 * e;
+  out.shake = ms >= SUCK_MS ? Math.max(0, 1 - (ms - SUCK_MS) / 260) : 0.1 * smooth(q / 0.4) + 0.5 * q * q * q + 0.4 * e;
   const f = (ms - (SUCK_MS - FLASH_LEAD)) / FLASH_MS;
   out.flash = f <= 0 || f >= 1 ? 0 : f;
   out.over = ms >= SUCK_MS;
