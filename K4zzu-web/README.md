@@ -119,14 +119,33 @@ scripts/prerender.js      inyecta el HTML renderizado en ../docs/index.html
 
 ## SEO y accesibilidad
 
-- HTML pre-renderizado: el contenido (h1, proyectos, enlaces) es visible para buscadores sin ejecutar JS.
-- Meta description, canonical, Open Graph / Twitter Card con `og-image.png` (1200×630), JSON-LD `ProfilePage` + `Person`, `robots.txt`, `sitemap.xml`, `llms.txt`, manifest.
+- HTML pre-renderizado: el contenido es visible para buscadores sin ejecutar JS. Incluye un índice
+  de todos los proyectos (nombre, descripción, tecnologías y enlaces), oculto a la vista pero real
+  para lectores de pantalla y buscadores; en pantalla cada proyecto se ve al acercarse a su astro.
+- Un solo `<h1>`, meta description, canonical, Open Graph / Twitter Card con `og-image.png`
+  (1200×630), `robots.txt`, `sitemap.xml` (con imagen), `llms.txt`, manifest y página `404.html`.
+- Datos estructurados (schema.org) generados en el build a partir de `src/data/content.js`:
+  `WebSite`, `ProfilePage` + `Person` y la lista de proyectos (`ItemList` de `SoftwareSourceCode`).
+  Al añadir o cambiar un proyecto se actualizan solos.
 - Los canvas son decorativos (`aria-hidden`); el texto animado tiene su equivalente real oculto visualmente.
 - Con `prefers-reduced-motion: reduce` en el sistema no hay viaje, balanceo ni recorrido: cada parada
   se muestra como imagen estática.
 - Interfaz en inglés y español; el idioma elegido se refleja en `<html lang>`.
 - La captura ampliada de un proyecto es un `<dialog>` modal nativo.
 - Terminal con `<form>` nativo (seguro con IME), salida en `role="log"`, botones con `aria-pressed`.
+
+## Derechos y uso por IA
+
+El sitio es «todos los derechos reservados» (`LICENSE`, publicada también como `license.txt`). Para
+desalentar que se copie o se use para entrenar modelos:
+
+- `robots.txt` veta a los rastreadores de entrenamiento de IA conocidos (GPTBot, ClaudeBot, CCBot,
+  Google-Extended…) y declara `Content-Signal: search=yes, ai-train=no`. Los buscadores siguen entrando.
+- Metaetiquetas `noai, noimageai` y reserva de minería de datos (`tdm-reservation`).
+- `llms.txt` permite describir y enlazar el sitio, no reproducirlo.
+
+Son señales y condiciones legales, no una barrera técnica: quien las ignore puede copiar igualmente
+lo que el navegador recibe. La lista de rastreadores está en `scripts/prerender.js`.
 
 ## Despliegue (GitHub Pages)
 

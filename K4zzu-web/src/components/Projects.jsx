@@ -360,6 +360,21 @@ export default function Projects({ selected, onSelect }) {
         <h2 id="projects-title" className="section-title flow-text">{t.projects.title}</h2>
       </div>
 
+      {/* Todos los proyectos como texto real: lo que cada astro enseña al acercarse, de una vez,
+          para lectores de pantalla y buscadores. Los enlaces no entran en el orden de tabulación
+          (ya están, visibles, en el panel de cada proyecto) */}
+      <ul className="visually-hidden">
+        {PROJECTS.map((p) => (
+          <li key={p.id}>
+            <h3>{p.name}: {pick(p.sub, lang)}</h3>
+            <p>{pick(p.desc, lang)}</p>
+            <p>{p.stack.join(', ')}</p>
+            {p.live && <a href={p.live} tabIndex={-1}>{p.name} — {t.projects.deployed}</a>}
+            <a href={p.repo} tabIndex={-1}>{p.name} — GitHub</a>
+          </li>
+        ))}
+      </ul>
+
       <div className="projects__body container">
         {/* Zona del sistema completo y zona donde queda el astro al acercarse: sólo se miden */}
         <div ref={spaceRef} className="projects__space" />
@@ -417,7 +432,7 @@ export default function Projects({ selected, onSelect }) {
     {/* Captura ampliada. Diálogo modal nativo: el navegador se encarga del foco, de Escape y del fondo */}
     <dialog ref={zoomRef} className="zoom" closedby="any" aria-labelledby="zoom-title">
       <div className="zoom__bar">
-        <h1 id="zoom-title" className="zoom__title">{t.projects.previewTitle(project.name)}</h1>
+        <h2 id="zoom-title" className="zoom__title">{t.projects.previewTitle(project.name)}</h2>
         <form method="dialog">
           <button autoFocus className="chip">{t.projects.close}</button>
         </form>

@@ -1,0 +1,25 @@
+Copyright (c) 2026 Juan Manuel (K4zzu). All rights reserved.
+
+This website (https://k4zzu.github.io/K4zzu/) and its source code, design, texts,
+ASCII renderers, animations and images are the work of Juan Manuel (K4zzu), except
+for third-party material credited below.
+
+You may view the site and read its source to learn from it. You may NOT, without
+prior written permission from the author:
+
+  - copy, clone, republish or redistribute the site or substantial parts of it,
+    with or without changes, as your own site, portfolio or template;
+  - use the site, its source code or its content to train, fine-tune or evaluate
+    machine-learning or AI models, or as input to AI tools in order to reproduce,
+    imitate or generate a derivative of it;
+  - mine the text or data of the site (TDM rights are expressly reserved, in the
+    sense of Article 4 of Directive (EU) 2019/790).
+
+Linking to the site, quoting short excerpts with attribution, and indexing it in
+search engines are welcome.
+
+Third-party material:
+  - Coastline data: Natural Earth (public domain), naturalearthdata.com
+  - Fonts: JetBrains Mono, Space Grotesk, Zen Kaku Gothic New (SIL Open Font License)
+
+Contact: https://github.com/K4zzu

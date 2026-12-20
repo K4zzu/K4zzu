@@ -22,6 +22,8 @@ const ORBIT_X_EXTENT = Math.hypot(TILT_COS, 0.28 * TILT_SIN);
 // Por debajo de este ancho (px) el planeta se coloca encima de la terminal
 const NARROW = 760;
 // Número de esta parada en el viaje
+// Año del aviso de copyright (fijo, para que el HTML pre-renderizado y el del navegador coincidan)
+const BUILD_YEAR = 2026;
 const STOP = 3;
 
 async function copyText(text) {
@@ -238,7 +240,7 @@ export default function Contact({ onSelectProject }) {
         />
         <footer className="site-footer">
           <span className="site-footer__sign">K4zzu · <Clock /></span>
-          <span>{t.contact.footer}</span>
+          <span>© {BUILD_YEAR} Juan Manuel · {t.contact.footer}</span>
         </footer>
       </div>
       </div>
