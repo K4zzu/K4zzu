@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { createBlackHoleRenderer } from '../lib/renderers/blackHole.js';
 import { createSceneLayer } from '../lib/sceneLayer.js';
-import { clamp01, onStage, placeShortcut, smooth } from '../lib/scene.js';
+import { clamp01, lerp, onStage, placeShortcut, smooth } from '../lib/scene.js';
 import { createSway } from '../lib/sway.js';
 import { listenForShake, requestMotionPermission } from '../lib/shake.js';
 import { BLACK_HOLE, createVoyage } from '../lib/voyage.js';
@@ -38,6 +38,9 @@ const TELEMETRY_MS = 100;
 const SWAY = { x: 0.035, y: 0.025 };
 // Cuánto se aleja la cámara del agujero negro durante el colapso (unidades del mundo)
 const COLLAPSE_DISTANCE = 5;
+// Dónde espera cada astro (sistema, Tierra, planeta de contacto) antes de caer al agujero negro:
+// ángulo en pantalla (rad, 0 = derecha, positivo hacia abajo) y distancia a él (unidades del mundo)
+const COLLAPSE_STAGE = [{ angle: 0.5, radius: 2.7 }, { angle: 2.75, radius: 3.1 }, { angle: -1.35, radius: 2.4 }];
 
 /**
  * Primera parada: el agujero negro. Esta escena también lleva la cámara del viaje (voyage.js) y el
@@ -128,28 +131,35 @@ export default function Hero() {
       // del mundo) encogiéndose, uno detrás de otro, y las estrellas también
       const collapse = journeyState.collapse;
       const seenKeys = ['systemSeen', 'worldSeen', 'planetSeen'];
+      const swallowing = collapse && !collapse.over;
       for (let i = 0; i < 3; i++) {
         const target = voyage.targets[i + 1];
         const seen = (shared[seenKeys[i]] ??= {});
-        // Cuánto ha caído este astro: el primero sale antes; todos llegan antes que las últimas estrellas
-        const fall = collapse && !collapse.over ? clamp01(collapse.sink * 1.25 - 0.08 * i) : 0;
-        if (fall > 0) {
-          const k = 1 - fall;
-          sunk[0] = target[0] * k;
-          sunk[1] = target[1] * k;
-          sunk[2] = target[2] * k;
+        if (swallowing) {
+          // Primero la gravedad arrastra cada astro desde donde esté hasta los alrededores del
+          // agujero negro, a la vista de la cámara (que mira de frente: su plano es el x-y del mundo)
+          const stage = COLLAPSE_STAGE[i];
+          const gather = smooth(clamp01(collapse.progress / 0.2));
+          // Luego caen en espiral, uno detrás de otro, despacio al principio y de golpe al final
+          const fall = clamp01((collapse.progress - 0.2 - 0.14 * i) / 0.32);
+          const k = 1 - fall * fall;
+          const angle = stage.angle + 2.4 * fall * fall;
+          const squeeze = Math.min(1, aspect * 0.85);
+          sunk[0] = lerp(target[0], Math.cos(angle) * stage.radius * k * squeeze, gather);
+          sunk[1] = lerp(target[1], Math.sin(angle) * stage.radius * k * 0.8, gather);
+          sunk[2] = lerp(target[2], 0, gather);
           voyage.project(sunk, seen);
-          // Al acercarse a la cámara se vería enorme: se encoge a medida que cae y, al llegar, se
-          // apaga del todo (las escenas apagan su astro cuando `depth` baja de 0,9 a 0,3)
-          seen.scale *= k ** 1.3;
-          seen.depth = Math.min(seen.depth, 0.3 + 0.6 * clamp01(k / 0.3));
+          // Se encoge al caer y, al llegar a la sombra, se apaga del todo (las escenas apagan su
+          // astro cuando `depth` baja de 0,9 a 0,3)
+          seen.scale *= 0.3 + 0.7 * k;
+          seen.depth = Math.min(seen.depth, 0.3 + 0.6 * clamp01(k / 0.2));
         } else {
           voyage.project(target, seen);
           seen.scale *= boost;
         }
       }
       // Mientras caen se ven aunque la cámara no se haya movido; después ya no queda ninguno
-      if (collapse) shared.reveal = collapse.over ? 0 : Math.max(shared.reveal, smooth(clamp01(collapse.sink / 0.05)));
+      if (collapse) shared.reveal = collapse.over ? 0 : 1;
       if (shared.dolly) voyage.dolly(shared.dolly);
       // El cielo lo pinta la capa de más arriba que esté en pantalla (ver Journey); si es ésta, aquí.
       // Mientras el agujero negro se traga el mundo lo pinta Journey, para poder deformarlo
@@ -210,7 +220,7 @@ export default function Hero() {
       orbit.cx = rect.left + rect.width / 2 + x * rect.height;
       orbit.cy = rect.top + rect.height / 2 + y * rect.height;
       // Visto de lejos, el agujero negro es un atajo de vuelta al inicio
-      placeShortcut(homeRef.current, orbit.cx - rect.left, orbit.cy - rect.top, DISC_HALF_WIDTH * scale * rect.height * 0.8, p > 0.9 && !behind && !zooming);
+      placeShortcut(homeRef.current, orbit.cx - rect.left, orbit.cy - rect.top, DISC_HALF_WIDTH * scale * rect.height * 0.8, p > 0.9 && !behind && !zooming && !flying);
 
       const resting = p > 0.995 && journeyState.resting;
       // Al llegar a otra parada la órbita se restablece: de vuelta en la portada, el agujero negro

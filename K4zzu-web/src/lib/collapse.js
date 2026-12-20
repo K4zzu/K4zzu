@@ -32,7 +32,7 @@ const smooth = (k) => (k <= 0 ? 0 : k >= 1 ? 1 : k * k * (3 - 2 * k));
 
 /**
  * Estado del colapso en el instante `ms`.
- * - sink:    0..1, cuánto han caído los astros hacia el agujero negro (en el mundo 3D)
+ * - progress: 0..1, avance de la fase en la que cae el mundo
  * - away:    0..1, cuánto se ha alejado la cámara del agujero negro
  * - pull:    0..1, cuánto se ha tragado del mundo: la imagen se deforma hacia el centro (infall.js)
  * - implode: 0..1, lo mismo para el propio agujero negro, cuando ya no queda nada más
@@ -47,7 +47,7 @@ const smooth = (k) => (k <= 0 ? 0 : k >= 1 ? 1 : k * k * (3 - 2 * k));
 export function collapseAt(ms, out = {}) {
   const q = clamp01(ms / WORLD_MS);
   // La caída se acelera: empieza despacio y termina de golpe
-  out.sink = clamp01((q - 0.1) / 0.72) ** 2;
+  out.progress = q;
   out.pull = q * q * q * (0.3 + 0.7 * q);
   // La cámara se aleja pronto, para ver cómo cae hasta lo más lejano, y vuelve a acercarse a
   // medida que queda menos por tragar

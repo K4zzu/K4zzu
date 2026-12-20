@@ -167,8 +167,11 @@ export default function Journey({ stops, navExtra, children }) {
         ui: 1,
         /** Cercanía de la cámara a una parada: 1 en ella, 0 si no es ni el origen ni el destino del viaje. */
         near(stop) {
-          return stop === this.from ? 1 - this.t : stop === this.to ? this.t : 0;
+          return (stop === this.from ? 1 - this.t : stop === this.to ? this.t : 0) * (1 - this.lift);
         },
+        // Recorrido completo: 0..1, cuánto se ha despegado la cámara de la parada en la que estaba.
+        // Las escenas lo notan como si la cámara se fuera de viaje (ver near)
+        lift: 0,
       },
     };
   }
@@ -240,7 +243,7 @@ export default function Journey({ stops, navExtra, children }) {
     /**
      * Recorrido completo: la cámara se eleva hasta ver todo lo que hay, pasa junto a cada astro y
      * termina frente al agujero negro, que se lo traga todo (ver flyover.js y collapse.js). Es un
-     * vuelo libre: la página se queda arriba del todo. Cualquier gesto lo interrumpe.
+     * vuelo libre, que no mueve la página. Cualquier gesto lo interrumpe.
      */
     const tour = () => {
       if (pausedRef.current || !rootRef.current || st.cine || st.collapse) return;
@@ -248,10 +251,9 @@ export default function Journey({ stops, navExtra, children }) {
       st.queue = [];
       st.anim = null;
       st.flight = null;
-      // La cámara sigue donde estaba (la escena de la portada la lleva desde ahí); sólo salta el scroll
-      window.scrollTo({ top: m.top, behavior: 'instant' });
-      st.p = 0;
-      st.lastStop = 0;
+      // La página se queda donde está: la cámara despega de esa parada (la escena de la portada la
+      // lleva desde ahí) y el scroll no vuelve arriba hasta que termina el vuelo
+      st.lastStop = Math.round(m.raw);
       st.cine = { t0: performance.now() };
     };
 
@@ -330,13 +332,26 @@ export default function Journey({ stops, navExtra, children }) {
         s.to = s.from + 1;
         s.t = st.p - s.from;
       }
-      // Recorrido completo: el vuelo y, al terminar, el colapso. Sólo con la página arriba del todo
-      if (st.cine && (!animate || m.raw > 0.02)) st.cine = null;
+      // Recorrido completo: el vuelo y, al terminar, el colapso
+      if (st.cine && !animate) st.cine = null;
       if (st.cine && now - st.cine.t0 >= FLYOVER_MS) {
+        // El vuelo termina frente al agujero negro: la página pasa a la portada, donde ocurre el
+        // colapso. No se nota: la cámara ya está ahí y no hay nada más en pantalla
         st.cine = null;
         st.collapse = { t0: now };
+        window.scrollTo({ top: m.top, behavior: 'instant' });
+        st.p = 0;
+        st.lastStop = 0;
+        st.lastY = window.scrollY;
+        m.raw = 0;
+        m.out = -m.leg * last;
+        s.from = 0;
+        s.to = 1;
+        s.t = 0;
       }
       s.cine = st.cine ? now - st.cine.t0 : -1;
+      const lifted = clamp01(Math.max(0, s.cine) / 1100);
+      s.lift = lifted * lifted * (3 - 2 * lifted);
       // Durante el recorrido la cámara no está quieta aunque el scroll lo esté
       s.resting = (s.t < 0.005 || s.t > 0.995) && !st.cine && !st.collapse;
       s.out = m.out;
@@ -425,7 +440,10 @@ export default function Journey({ stops, navExtra, children }) {
             if (every[i] && scene.order !== 0) drawLayer(sx, scene, i, false);
           });
           const reach = Math.hypot(Math.max(fx, W - fx), Math.max(fy, H - fy));
-          st.infall.apply(sx, W, H, fx, fy, c.pull * reach * 1.06, 1.7 * c.pull);
+          // Junto al agujero negro la marea actúa desde el principio: lo que se acerca a él se
+          // estira y se enrolla aunque el resto del cielo apenas haya empezado a caer
+          const tidal = hole ? hole.r * H * 2.2 * Math.min(1, c.progress / 0.15) : 0;
+          st.infall.apply(sx, W, H, fx, fy, Math.hypot(c.pull * reach * 1.06, tidal), 1.7 * c.pull + 0.9 * Math.min(1, c.progress / 0.15));
           ctx.drawImage(sc, 0, 0);
           if (hole) {
             ctx.fillStyle = '#000';
