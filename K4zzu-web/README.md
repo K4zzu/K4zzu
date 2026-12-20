@@ -44,11 +44,13 @@ el scroll a medio tramo, la cámara completa el viaje.
 - En la portada, si el ratón lleva unos segundos quieto, el cursor cae
   hacia él en línea recta y desaparece en la sombra; al mover el ratón vuelve a su sitio.
 - Agitar el móvil (o el comando `tour` de la terminal) lanza el recorrido completo, un vuelo libre de
-  la cámara: se eleva hasta ver todos los astros, pasa junto a cada uno y termina frente al agujero
-  negro. Entonces la cámara se aleja para verlo desde lejos y éste se lo traga todo: las estrellas y los astros se estiran y giran al caer (una
-  deformación de la imagen píxel a píxel), la cámara vibra, y al final se consume a sí mismo. Tras
-  un destello y un instante de vacío, las estrellas vuelven poco a poco y, entre ellas, el agujero
-  negro. Cualquier gesto lo interrumpe.
+  la cámara que no mueve la página: despega de la parada en la que esté, se eleva hasta ver todos
+  los astros, pasa junto a cada uno y termina frente al agujero negro, a cierta distancia.
+  Entonces éste se lo traga todo: los astros caen en espiral uno detrás de otro, y ellos y las
+  estrellas se estiran y giran al caer (una deformación de la imagen píxel a píxel); la cámara
+  vibra y se va acercando a medida que queda menos, y al final el agujero negro se consume a sí
+  mismo. Tras un destello y un instante de vacío, las estrellas vuelven poco a poco y, entre ellas,
+  el agujero negro. Cualquier gesto lo interrumpe.
 - En iOS, el botón «permitir inclinar y agitar» pide el permiso de los sensores de movimiento, que
   Safari sólo concede tras un toque.
 - La URL sigue a la cámara (`#projects`, `#about`, `#contact`; la portada va sin nada), se llegue
