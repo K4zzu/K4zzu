@@ -112,6 +112,18 @@
 
   .site-footer {
     margin-block-start: auto;
+    flex-direction: column;
+    gap: 4px;
+
+    > :last-child {
+      margin-inline-start: 0;
+    }
+  }
+
+  /* Con el dedo, botones más altos */
+  .chip {
+    min-block-size: 40px;
+    padding-inline: 13px;
   }
 }
 
@@ -219,5 +231,33 @@
 @media (width >= 900px) and (height >= 640px) {
   .site-footer__sign {
     display: none;
+  }
+}
+
+/* Pantallas muy bajas (móvil en horizontal): todo más compacto para que quepan la terminal y el pie */
+@media (height < 520px) {
+  .contact__copy {
+    gap: 8px;
+    padding-block: 52px 10px;
+  }
+
+  .terminal__log {
+    max-block-size: 4.4em;
+  }
+
+  .terminal__quick {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+    padding-block-end: 10px;
+  }
+
+  .chip {
+    flex: none;
+  }
+
+  .site-footer {
+    margin-block-start: 6px;
+    padding-block-start: 8px;
   }
 }

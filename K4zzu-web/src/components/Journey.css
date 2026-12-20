@@ -66,8 +66,11 @@
   gap: 22px;
   font-size: 0.875rem;
 
+  /* El texto es pequeño, pero la zona que responde al dedo no: se amplía sin mover nada */
   a {
     text-decoration: none;
+    padding-block: 13px;
+    margin-block: -13px;
   }
 
   /* En móvil caben las cuatro paradas y el idioma en una sola línea */
@@ -100,6 +103,7 @@
 }
 
 .stage__lang {
+  position: relative;
   padding: 2px 8px;
   border: 1px solid var(--line-soft);
   background: rgb(0 0 0 / 0.5);
@@ -110,5 +114,12 @@
   &:hover {
     color: var(--green-hi);
     border-color: var(--green-line);
+  }
+
+  /* Zona táctil más amplia que el botón */
+  &::after {
+    content: '';
+    position: absolute;
+    inset: -10px -8px;
   }
 }

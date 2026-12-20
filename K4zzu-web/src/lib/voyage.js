@@ -31,7 +31,7 @@ const HEADING = [[3.0, 0], [5.9, 0]];
 // En la última parada la dirección se elige para que el agujero negro también quede a la vista
 // (es el atajo para volver al inicio). Punto de pantalla donde se busca que caiga:
 const HOME_SPOT = { x: 0.76, y: -0.36 };
-const HOME_SPOT_NARROW = { x: -0.6, y: -0.27 };
+const HOME_SPOT_NARROW = { x: 0.6, y: -0.245 };
 // Cuánto retrocede la cámara al salir de cada parada, y a qué distancia pasa por el lado del destino
 const PULL_BACK = 2.5;
 const PASS_BY = 2.6;

@@ -20,6 +20,9 @@ const ORBITS = PROJECTS.map((_, i) => ({
 // Por debajo de este ancho (px) el panel va debajo del astro en vez de a su lado
 const NARROW = 760;
 // Velocidad de las órbitas (rad/s) y cuánto se frenan mientras se señala un astro
+// Alto de las órbitas respecto a su ancho: aplanadas en escritorio, casi redondas en móvil
+const ORBIT_FLAT = 0.45;
+const ORBIT_FLAT_NARROW = 0.86;
 const ORBIT_SPEED = 0.12;
 const HOVER_SLOWDOWN = 0.12;
 // Duración (ms) del vuelo de la cámara hasta un astro, y de un astro a otro
@@ -148,7 +151,10 @@ export default function Projects({ selected, onSelect }) {
       const gx = g.left + g.width / 2;
       const gy = g.top + g.height / 2;
       const H = b.height;
-      const R = Math.max(70, Math.min(q.width / 2 - 30, (q.height / 2 - 50) / 0.49));
+      // Cuánto se aplanan las órbitas. En pantallas estrechas el ancho limita el sistema, así que
+      // se ve más desde arriba: las órbitas, más redondas, aprovechan el alto de la pantalla
+      const flat = narrow ? ORBIT_FLAT_NARROW : ORBIT_FLAT;
+      const R = Math.max(70, Math.min(q.width / 2 - (narrow ? 20 : 30), (q.height / 2 - Math.min(50, q.height * 0.07)) / (flat + 0.04)));
       // En móvil el sistema es pequeño (lo limita el ancho): astros algo más grandes para que se lean
       const planetBoost = narrow ? 1.5 : 1;
       // El renderer trabaja en unidades del alto del escenario, con el origen en su centro
@@ -183,7 +189,7 @@ export default function Projects({ selected, onSelect }) {
       s.orbits.forEach((o, i) => {
         if (animate && s.near < 0.02) o.a += ORBIT_SPEED * s.speed * dt;
         const rx = R * o.k;
-        const ry = rx * 0.45;
+        const ry = rx * flat;
         const u = rx * Math.cos(o.a);
         const v = ry * Math.sin(o.a);
         o.px = cx + u * CT - v * ST;

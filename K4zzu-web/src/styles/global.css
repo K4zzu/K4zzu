@@ -126,6 +126,12 @@ html.k4-cursor *:not(input, textarea) {
   font-weight: 700;
   letter-spacing: -0.02em;
   filter: drop-shadow(0 0 5px oklch(0.6 0.12 300 / 0.55)) drop-shadow(0 0 22px oklch(0.6 0.12 300 / 0.35));
+
+  /* Pantallas muy bajas (móvil en horizontal): el título no puede llevarse media pantalla */
+  @media (height < 520px) {
+    margin-block-start: 2px;
+    font-size: clamp(26px, 9vh, 40px);
+  }
 }
 
 /* Degradado morado→verde que fluye por el texto */

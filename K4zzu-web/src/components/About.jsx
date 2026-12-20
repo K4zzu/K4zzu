@@ -19,6 +19,7 @@ const NARROW = 760;
 const NEAR_RADIUS = 0.35;
 const NEAR_SHIFT = { x: -0.04, y: 0.04 };
 // En móvil baja un poco, para asomar por debajo del título y esconderse tras el panel
+const NEAR_SHIFT_LOW = { x: -0.04, y: 0.13 };
 const NEAR_SHIFT_NARROW = { x: 0, y: 0.01 };
 const SECTIONS = ['building', 'learning', 'openTo', 'askMe'];
 
@@ -56,11 +57,13 @@ export default function About() {
       const narrow = b.width < NARROW;
       // En esta parada el mundo es enorme: llena su zona y se sale un poco de ella (por la izquierda
       // y por abajo en escritorio; en móvil asoma tras el título y el panel)
-      const nearRadius = narrow ? Math.max(90, Math.min(b.width * 0.44, z.height * 0.5)) : H * NEAR_RADIUS;
+      // En pantallas muy bajas (móvil en horizontal) el título ocupa buena parte del alto
+      const low = H < 520;
+      const nearRadius = low && !narrow ? H * 0.3 : narrow ? Math.max(90, Math.min(b.width * 0.44, z.height * 0.5)) : H * NEAR_RADIUS;
       // Visto desde otra parada conserva el tamaño con el que se colocó en el viaje
       const farRadius = Math.max(60, Math.min(z.width * 0.44, z.height * 0.42));
       // La cámara del viaje necesita saber dónde queda en pantalla (unidades de alto, 0 = centro)
-      const shift = narrow ? NEAR_SHIFT_NARROW : NEAR_SHIFT;
+      const shift = narrow ? NEAR_SHIFT_NARROW : low ? NEAR_SHIFT_LOW : NEAR_SHIFT;
       (shared.world ??= { x: 0, y: 0 }).x = (z.left + z.width / 2 - b.width / 2) / H + shift.x;
       shared.world.y = (z.top + z.height / 2) / H - 0.5 + shift.y;
 
