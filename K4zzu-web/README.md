@@ -43,9 +43,14 @@ el scroll a medio tramo, la cámara completa el viaje.
   cámara, el siguiente destino y su distancia, y cuántos caracteres hay en pantalla.
 - En la portada, si el ratón lleva unos segundos quieto, el cursor cae
   hacia él en línea recta y desaparece en la sombra; al mover el ratón vuelve a su sitio.
-- Agitar el móvil (o el comando `tour` de la terminal) lanza un recorrido por todas las paradas
-  que termina en el inicio. Allí el agujero negro se lo traga todo (astros, estrellas y a sí mismo),
-  hay un destello y la página vuelve a nacer: primero las estrellas y luego el agujero negro.
+- Agitar el móvil (o el comando `tour` de la terminal) lanza el recorrido completo, un vuelo libre de
+  la cámara: se eleva hasta ver todos los astros, pasa junto a cada uno y termina frente al agujero
+  negro. Entonces éste se lo traga todo: las estrellas y los astros se estiran y giran al caer (una
+  deformación de la imagen píxel a píxel), la cámara vibra, y al final se consume a sí mismo. Tras
+  un destello y un instante de vacío, las estrellas vuelven poco a poco y, entre ellas, el agujero
+  negro. Cualquier gesto lo interrumpe.
+- En iOS, el botón «permitir inclinar y agitar» pide el permiso de los sensores de movimiento, que
+  Safari sólo concede tras un toque.
 - Con «reducir movimiento» activado no hay viaje ni balanceo: la escena salta de parada en parada.
 
 ## Contenido e idiomas
@@ -87,7 +92,9 @@ src/
     sceneLayer.js         una capa = un renderer ASCII en su propio canvas
     lens.js               lente gravitatoria del agujero negro al mezclar las capas
     gravityWell.js        posición del agujero negro en pantalla, para el cursor que cae
+    flyover.js            el vuelo libre de la cámara en el recorrido completo
     collapse.js           tiempos y fases del colapso con el que termina el recorrido completo
+    infall.js             deformación de la imagen al caer al agujero negro (colapso)
     earthLand.js          máscara de tierra real (Natural Earth, dominio público) para el mundo «sobre mí»
     renderers/            blackHole.js, system.js, planet.js (portados del diseño) y world.js
     scene.js              tamaño de escena y utilidades

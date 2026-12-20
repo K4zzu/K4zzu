@@ -1,51 +1,63 @@
-// El colapso con el que termina el recorrido completo (tour): el agujero negro se lo traga todo
-// (estrellas, astros y, al final, a sí mismo), hay un destello, queda el vacío, y la página vuelve
-// a nacer: primero las estrellas, poco a poco, y luego el agujero negro con su animación de entrada.
+// El colapso con el que termina el recorrido completo (ver flyover.js): el agujero negro se lo
+// traga todo. Primero el mundo (estrellas y astros), que se estira y se retuerce al caer; luego se
+// consume a sí mismo; hay un destello, queda el vacío, y la página vuelve a nacer: las estrellas
+// poco a poco y, entre ellas, el agujero negro con su animación de entrada.
 //
 // Todo son tiempos en ms desde que empieza el colapso.
 
-// Duración de la absorción, y cuánto antes de acabar empieza a encogerse el propio agujero negro
-export const SUCK_MS = 4600;
-const IMPLODE_MS = 1000;
-// Destello al terminar de absorberlo todo, y oscuridad total que le sigue
-const FLASH_MS = 800;
-const DARK_MS = 1100;
-// Las estrellas vuelven poco a poco; a mitad de camino empieza a salir el agujero negro
-const STARS_MS = 3400;
+// El mundo cae al agujero negro
+const WORLD_MS = 5200;
+// El agujero negro se traga a sí mismo
+const HOLE_MS = 1300;
+/** Momento en que ya no queda nada. */
+export const SUCK_MS = WORLD_MS + HOLE_MS;
+// Destello (empieza un instante antes de que desaparezca el último resto) y oscuridad posterior
+const FLASH_MS = 1500;
+const FLASH_LEAD = 120;
+const DARK_MS = 700;
+// Las estrellas vuelven poco a poco; entre ellas empieza a salir el agujero negro
+const STARS_MS = 5600;
 /** Momento en que empiezan a volver las estrellas. */
-export const REBIRTH_AT = SUCK_MS + FLASH_MS + DARK_MS;
+export const REBIRTH_AT = SUCK_MS + FLASH_MS - FLASH_LEAD + DARK_MS;
 /** Momento en que el agujero negro (y el texto de la portada) vuelven a empezar. */
-export const HOLE_AT = REBIRTH_AT + 1500;
+export const HOLE_AT = REBIRTH_AT + 1900;
+// Lo que tardan en volver, sin saltos, el agujero negro y la interfaz
+const HOLE_FADE_MS = 2200;
+const UI_FADE_MS = 2400;
 /** Fin: la página está otra vez como recién cargada. */
 export const COLLAPSE_END = REBIRTH_AT + STARS_MS;
 
 const clamp01 = (v) => (v < 0 ? 0 : v > 1 ? 1 : v);
+const smooth = (k) => (k <= 0 ? 0 : k >= 1 ? 1 : k * k * (3 - 2 * k));
 
 /**
  * Estado del colapso en el instante `ms`.
- * - sink:   0..1, cuánto ha caído todo hacia el agujero negro
- * - stars:  lo mismo para las estrellas, que acaban un poco antes
- * - hole:   tamaño del agujero negro (1 normal; crece un poco al tragar y acaba en 0)
- * - flash:  0..1, intensidad del destello
- * - gain:   0..1, cuántas estrellas hay (0 en el vacío)
- * - over:   true cuando ya se lo ha tragado todo
- * - empty:  true mientras no hay agujero negro (del destello a su reaparición)
- * - ui:     0..1, visibilidad del texto, el menú y la telemetría
+ * - sink:    0..1, cuánto han caído los astros hacia el agujero negro (en el mundo 3D)
+ * - pull:    0..1, cuánto se ha tragado del mundo: la imagen se deforma hacia el centro (infall.js)
+ * - implode: 0..1, lo mismo para el propio agujero negro, cuando ya no queda nada más
+ * - shake:   0..1, vibración de la cámara
+ * - flash:   0..1, avance del destello (0 = no hay)
+ * - gain:    0..1, cuántas estrellas hay (0 en el vacío)
+ * - over:    true cuando ya se lo ha tragado todo
+ * - empty:   true mientras no hay agujero negro (del destello a su reaparición)
+ * - back:    0..1, cuánto ha vuelto el agujero negro tras reaparecer
+ * - ui:      0..1, visibilidad del texto, el menú y la telemetría
  */
 export function collapseAt(ms, out = {}) {
-  const q = clamp01(ms / SUCK_MS);
+  const q = clamp01(ms / WORLD_MS);
   // La caída se acelera: empieza despacio y termina de golpe
-  out.sink = q * q * (0.35 + 0.65 * q);
-  // Las estrellas terminan de caer un poco antes: lo último que queda es el agujero negro
-  const qs = clamp01(q / 0.88);
-  out.stars = qs * qs * (0.35 + 0.65 * qs);
-  const implode = clamp01((ms - (SUCK_MS - IMPLODE_MS)) / IMPLODE_MS);
-  out.hole = ms >= SUCK_MS ? 0 : (1 + 0.14 * q) * (1 - implode ** 3);
-  const f = (ms - (SUCK_MS - 90)) / FLASH_MS;
-  out.flash = f <= 0 || f >= 1 ? 0 : f < 0.14 ? f / 0.14 : (1 - (f - 0.14) / 0.86) ** 2;
-  out.gain = ms < SUCK_MS ? 1 : clamp01((ms - REBIRTH_AT) / STARS_MS);
+  out.sink = clamp01(q / 0.8) ** 2;
+  out.pull = q * q * (0.25 + 0.75 * q);
+  const e = clamp01((ms - WORLD_MS) / HOLE_MS);
+  out.implode = e * e * (0.4 + 0.6 * e);
+  // La vibración crece con la absorción y es máxima cuando el agujero negro se consume
+  out.shake = ms >= SUCK_MS ? Math.max(0, 1 - (ms - SUCK_MS) / 260) : 0.12 * smooth(q / 0.25) + 0.48 * q * q + 0.4 * e;
+  const f = (ms - (SUCK_MS - FLASH_LEAD)) / FLASH_MS;
+  out.flash = f <= 0 || f >= 1 ? 0 : f;
   out.over = ms >= SUCK_MS;
+  out.gain = out.over ? smooth(clamp01((ms - REBIRTH_AT) / STARS_MS)) : 1;
   out.empty = out.over && ms < HOLE_AT;
-  out.ui = ms < HOLE_AT ? 1 - clamp01(ms / 900) : 1;
+  out.back = smooth(clamp01((ms - HOLE_AT) / HOLE_FADE_MS));
+  out.ui = smooth(clamp01((ms - HOLE_AT - 500) / UI_FADE_MS));
   return out;
 }

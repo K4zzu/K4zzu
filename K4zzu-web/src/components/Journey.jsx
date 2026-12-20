@@ -5,6 +5,8 @@ import { useMotion } from '../hooks/useMotion.js';
 import { clamp01, frameGate, sceneSize } from '../lib/scene.js';
 import { drawLensed } from '../lib/lens.js';
 import { COLLAPSE_END, REBIRTH_AT, collapseAt } from '../lib/collapse.js';
+import { FLYOVER_MS } from '../lib/flyover.js';
+import { createInfall } from '../lib/infall.js';
 import './Journey.css';
 
 // Fracción de un tramo que hay que recorrer para que, al soltar, la cámara siga hasta la otra parada
@@ -14,14 +16,85 @@ const HOLD_THRESHOLD = 0.3;
 // Tiempo (s) con el que la cámara alcanza a la posición del scroll: suaviza los saltos de la rueda
 const CAMERA_LAG = 0.11;
 const SCROLL_KEYS = new Set(['ArrowUp', 'ArrowDown', 'PageUp', 'PageDown', 'Home', 'End', ' ']);
-// Recorrido completo (tour): duración de cada tramo, pausa en cada parada y vuelta al inicio
-const TOUR_LEG_MS = 2600;
-const TOUR_PAUSE_MS = 700;
-const TOUR_HOME_MS = 4200;
+// Vibración máxima de la cámara durante el colapso (px)
+const SHAKE_PX = 9;
 // Vuelo directo entre dos paradas que no son vecinas (p. ej. del final al inicio)
 const FLIGHT_MS = 3200;
 // Estado del colapso que reciben las escenas (se reutiliza el mismo objeto)
 const collapseState = {};
+const STAR_GLYPHS = ['.', '*', '+'];
+
+/** Pinta un campo de estrellas (ver starfield.js) como lo hacen los renderers: un carácter por celda. */
+function paintStars(ctx, sky, { W, H }) {
+  const cols = Math.floor((W - 2) / 7);
+  const rows = Math.floor((H - 2) / 11);
+  if (!sky || sky.L.length !== cols * rows) return;
+  ctx.font = '12px Consolas, Menlo, monospace';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'alphabetic';
+  for (let i = 0; i < sky.L.length; i++) {
+    const L = sky.L[i];
+    if (L <= 0) continue;
+    ctx.fillStyle = `rgb(${(220 * L) | 0} ${(228 * L) | 0} ${(255 * L) | 0})`;
+    ctx.fillText(STAR_GLYPHS[sky.g[i]], 1 + (i % cols) * 7 + 3.5, 1 + Math.floor(i / cols) * 11 + 9);
+  }
+}
+
+/**
+ * El destello: `f` (0..1) es su avance. Un fogonazo blanco que llena la pantalla un instante, un
+ * núcleo cálido que se apaga despacio, una onda que se expande y rayos como los de una lente.
+ */
+function drawFlash(ctx, x, y, W, H, f) {
+  const rise = Math.min(1, f / 0.05);
+  const fade = (1 - f) ** 2;
+  const reach = Math.hypot(W, H);
+  ctx.globalCompositeOperation = 'lighter';
+  const halo = (radius, stops) => {
+    const g = ctx.createRadialGradient(x, y, 0, x, y, radius);
+    for (const [at, colour, alpha] of stops) g.addColorStop(at, `rgb(${colour} / ${Math.max(0, Math.min(1, alpha)).toFixed(3)})`);
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, W, H);
+  };
+  // Fogonazo: la luz llena la pantalla un instante, más intensa en el centro
+  const burst = rise * Math.max(0, 1 - f / 0.34) ** 2;
+  if (burst > 0.01) halo(reach, [[0, '255 250 240', burst], [0.25, '255 236 208', burst * 0.75], [1, '255 200 150', burst * 0.3]]);
+  // Núcleo al rojo blanco, que se apaga despacio, y su halo cálido
+  halo(H * (0.05 + 0.1 * fade), [[0, '255 255 250', rise * (1 - f) ** 0.8], [0.35, '255 236 190', rise * fade], [1, '255 180 90', 0]]);
+  halo(H * (0.25 + 0.7 * Math.sqrt(f)), [[0, '255 214 150', rise * fade * 0.55], [0.3, '255 150 70', rise * fade * 0.22], [1, '255 110 40', 0]]);
+  // Onda expansiva: un anillo de luz difuso que se abre y se desvanece
+  const ring = H * (0.03 + 1.25 * f ** 0.6);
+  const width = H * (0.012 + 0.05 * f);
+  const wave = (1 - f) ** 2 * 0.6 * rise;
+  if (wave > 0.01) {
+    const outer = ring + width;
+    const g = ctx.createRadialGradient(x, y, Math.max(0, ring - width), x, y, outer);
+    g.addColorStop(0, 'rgb(255 190 120 / 0)');
+    g.addColorStop(0.5, `rgb(255 232 196 / ${wave.toFixed(3)})`);
+    g.addColorStop(1, 'rgb(255 170 100 / 0)');
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, W, H);
+  }
+  // Rayos: uno horizontal largo, uno vertical corto y dos diagonales tenues
+  const spike = (angle, reach, alpha, width) => {
+    const dx = Math.cos(angle) * reach;
+    const dy = Math.sin(angle) * reach;
+    const beam = ctx.createLinearGradient(x - dx, y - dy, x + dx, y + dy);
+    beam.addColorStop(0, 'rgb(255 236 210 / 0)');
+    beam.addColorStop(0.5, `rgb(255 244 226 / ${alpha.toFixed(3)})`);
+    beam.addColorStop(1, 'rgb(255 236 210 / 0)');
+    ctx.strokeStyle = beam;
+    ctx.lineWidth = width;
+    ctx.beginPath();
+    ctx.moveTo(x - dx, y - dy);
+    ctx.lineTo(x + dx, y + dy);
+    ctx.stroke();
+  };
+  const beams = rise * (1 - f) ** 1.3;
+  spike(0, W * (0.25 + 0.6 * beams), beams, 2.5);
+  spike(Math.PI / 2, H * (0.12 + 0.3 * beams), beams * 0.8, 2);
+  spike(Math.PI / 4, H * 0.3 * beams, beams * 0.35, 1.5);
+  spike(-Math.PI / 4, H * 0.3 * beams, beams * 0.35, 1.5);
+}
 const easeInOut = (k) => (k < 0.5 ? 2 * k * k : 1 - (-2 * k + 2) ** 2 / 2);
 
 /**
@@ -72,14 +145,24 @@ export default function Journey({ stops, navExtra, children }) {
       stale: true,
       // Viajes pendientes de un recorrido completo (ver tour)
       queue: [],
-      // Recorrido completo en curso, y colapso con el que termina: { t0 } (ver collapse.js)
-      touring: false,
+      // Recorrido completo en curso (vuelo libre, ver flyover.js) y colapso con el que termina
+      // (collapse.js): { t0 }
+      cine: null,
       collapse: null,
+      // Para el colapso: lienzo auxiliar y deformación de la caída (infall.js)
+      scratch: null,
+      infall: null,
+      shaking: false,
+      ui: 1,
       // Lo que reciben las escenas en update(); `shared` les permite pasarse datos (p. ej. el zoom de enfoque)
       state: {
         from: 0, to: 1, t: 0, resting: true, fresh: true, out: 0, rect: null, size: null, now: 0, dt: 0, animate: true, shared: {},
-        // Colapso en curso (ver collapse.js): null, o { sink, stars, hole, flash, gain, over, empty, ui }
+        // Recorrido completo: ms desde que empezó el vuelo (-1 si no hay) y, después, el colapso
+        // (null, o el estado que da collapseAt)
+        cine: -1,
         collapse: null,
+        // Visibilidad de la interfaz (0..1): se va durante el recorrido y vuelve al final
+        ui: 1,
         /** Cercanía de la cámara a una parada: 1 en ella, 0 si no es ni el origen ni el destino del viaje. */
         near(stop) {
           return stop === this.from ? 1 - this.t : stop === this.to ? this.t : 0;
@@ -121,7 +204,7 @@ export default function Journey({ stops, navExtra, children }) {
 
     const goTo = (i) => {
       st.queue = [];
-      st.touring = false;
+      st.cine = null;
       const m = measure();
       const from = window.scrollY;
       const to = m.top + i * m.leg;
@@ -142,14 +225,7 @@ export default function Journey({ stops, navExtra, children }) {
     /** Empieza el siguiente viaje de la cola (o una pausa en la parada, si `to` es null). */
     const nextInQueue = () => {
       const step = st.queue.shift();
-      if (!step) {
-        // El recorrido completo termina con el agujero negro tragándoselo todo
-        if (st.touring) {
-          st.touring = false;
-          st.collapse = { t0: performance.now() };
-        }
-        return;
-      }
+      if (!step) return;
       if (step.fly != null) {
         flyTo(step.fly, st.lastStop, step.dur);
         return;
@@ -160,19 +236,21 @@ export default function Journey({ stops, navExtra, children }) {
     };
 
     /**
-     * Recorrido completo: desde donde esté, la cámara visita cada parada que queda por delante,
-     * se detiene un momento en cada una y al final vuelve al inicio. Cualquier gesto lo interrumpe.
+     * Recorrido completo: la cámara se eleva hasta ver todo lo que hay, pasa junto a cada astro y
+     * termina frente al agujero negro, que se lo traga todo (ver flyover.js y collapse.js). Es un
+     * vuelo libre: la página se queda arriba del todo. Cualquier gesto lo interrumpe.
      */
     const tour = () => {
-      if (pausedRef.current || !rootRef.current) return;
-      const here = Math.round(measure().raw);
+      if (pausedRef.current || !rootRef.current || st.cine || st.collapse) return;
+      const m = measure();
       st.queue = [];
-      for (let i = here + 1; i <= last; i++) st.queue.push({ stop: i, dur: TOUR_LEG_MS }, { stop: null, dur: TOUR_PAUSE_MS });
-      st.queue.push(here === 1 && last === 1 ? { stop: 0, dur: TOUR_HOME_MS } : { fly: 0, dur: TOUR_HOME_MS });
       st.anim = null;
-      st.touring = true;
-      st.collapse = null;
-      nextInQueue();
+      st.flight = null;
+      // La cámara sigue donde estaba (la escena de la portada la lleva desde ahí); sólo salta el scroll
+      window.scrollTo({ top: m.top, behavior: 'instant' });
+      st.p = 0;
+      st.lastStop = 0;
+      st.cine = { t0: performance.now() };
     };
 
     /** Al terminar un scroll: si quedó a medio tramo, completa el viaje. */
@@ -250,7 +328,15 @@ export default function Journey({ stops, navExtra, children }) {
         s.to = s.from + 1;
         s.t = st.p - s.from;
       }
-      s.resting = s.t < 0.005 || s.t > 0.995;
+      // Recorrido completo: el vuelo y, al terminar, el colapso. Sólo con la página arriba del todo
+      if (st.cine && (!animate || m.raw > 0.02)) st.cine = null;
+      if (st.cine && now - st.cine.t0 >= FLYOVER_MS) {
+        st.cine = null;
+        st.collapse = { t0: now };
+      }
+      s.cine = st.cine ? now - st.cine.t0 : -1;
+      // Durante el recorrido la cámara no está quieta aunque el scroll lo esté
+      s.resting = (s.t < 0.005 || s.t > 0.995) && !st.cine && !st.collapse;
       s.out = m.out;
       s.rect = rect;
       s.size = sceneSize(rect.width, rect.height);
@@ -260,8 +346,9 @@ export default function Journey({ stops, navExtra, children }) {
       // Colapso: sólo en la portada; si la cámara se va, se da por terminado
       if (st.collapse && (!animate || m.raw > 0.02 || now - st.collapse.t0 >= COLLAPSE_END)) st.collapse = null;
       s.collapse = st.collapse ? collapseAt(now - st.collapse.t0, collapseState) : null;
-      // Durante el colapso también se va la interfaz (menú, telemetría)
-      const ui = s.collapse ? s.collapse.ui : 1;
+      // Durante el recorrido y el colapso se va la interfaz (texto, menú, telemetría)
+      const ui = s.collapse ? s.collapse.ui : st.cine ? 1 - clamp01(s.cine / 500) : 1;
+      s.ui = ui;
       if (ui !== st.ui) {
         st.ui = ui;
         root.style.setProperty('--ui', ui.toFixed(3));
@@ -281,44 +368,94 @@ export default function Journey({ stops, navExtra, children }) {
       }
       const ctx = cv.getContext('2d');
       const hole = s.shared.hole;
-      // Se parte de negro y cada capa se suma quedándose con el píxel más claro
-      ctx.globalCompositeOperation = 'source-over';
-      ctx.clearRect(0, 0, cv.width, cv.height);
-      ctx.globalCompositeOperation = 'lighten';
+      const c = s.collapse;
+      const { W, H } = s.size;
       let letters = 0;
-      st.scenes.forEach((scene, i) => {
-        if (!every[i]) return;
+      const drawLayer = (target, scene, i, lens) => {
         if (animate) scene.layer.render(s.size, every[i]);
         else scene.layer.still(s.size);
         letters += scene.layer.glyphs;
         const shift = scene.layer.shift(s.size);
         const at = scene.layer.offset;
         // Lo que está más lejos que el agujero negro se ve a través de su lente (ver lens.js)
-        if (hole && scene.layer.depth > hole.depth) {
-          drawLensed(ctx, scene.layer.canvas, at.x + shift.x, at.y + shift.y, hole.x * s.size.H + s.size.W / 2, (hole.y + 0.5) * s.size.H, hole.r * s.size.H);
+        if (lens && hole && scene.layer.depth > hole.depth) {
+          drawLensed(target, scene.layer.canvas, at.x + shift.x, at.y + shift.y, hole.x * H + W / 2, (hole.y + 0.5) * H, hole.r * H);
         } else {
-          ctx.drawImage(scene.layer.canvas, at.x + shift.x, at.y + shift.y);
+          target.drawImage(scene.layer.canvas, at.x + shift.x, at.y + shift.y);
         }
-      });
-      // Destello con el que termina el colapso: un fogonazo en el centro del agujero negro
-      const flash = s.collapse ? s.collapse.flash : 0;
-      if (flash > 0.01 && s.shared.flashAt) {
-        const fx = s.shared.flashAt.x * s.size.H + s.size.W / 2;
-        const fy = (s.shared.flashAt.y + 0.5) * s.size.H;
-        const radius = s.size.H * (0.08 + 0.55 * (1 - flash) + 0.25 * flash);
-        const glow = ctx.createRadialGradient(fx, fy, 0, fx, fy, radius);
-        glow.addColorStop(0, `rgb(255 250 240 / ${flash.toFixed(3)})`);
-        glow.addColorStop(0.12, `rgb(255 214 160 / ${(flash * 0.8).toFixed(3)})`);
-        glow.addColorStop(0.4, `rgb(255 150 70 / ${(flash * 0.22).toFixed(3)})`);
-        glow.addColorStop(1, 'rgb(255 140 60 / 0)');
-        ctx.globalCompositeOperation = 'lighter';
-        ctx.fillStyle = glow;
-        ctx.fillRect(0, 0, cv.width, cv.height);
-        // Un rayo horizontal fino, como el destello de una lente
-        ctx.fillStyle = `rgb(255 236 210 / ${(flash * 0.7).toFixed(3)})`;
-        const reach = s.size.W * (0.15 + 0.5 * flash);
-        ctx.fillRect(fx - reach, fy - 1, reach * 2, 2);
+      };
+      const centre = s.shared.flashAt;
+      const fx = centre ? centre.x * H + W / 2 : W / 2;
+      const fy = centre ? (centre.y + 0.5) * H : H / 2;
+
+      // Se parte de negro y cada capa se suma quedándose con el píxel más claro
+      ctx.globalCompositeOperation = 'source-over';
+      ctx.clearRect(0, 0, W, H);
+      if (c && !c.over && animate) {
+        // Colapso: lo que cae al agujero negro se dibuja aparte y se deforma hacia él (infall.js)
+        if (!st.scratch) {
+          st.scratch = document.createElement('canvas');
+          st.infall = createInfall();
+        }
+        const sc = st.scratch;
+        if (sc.width !== W || sc.height !== H) {
+          sc.width = W;
+          sc.height = H;
+        }
+        const sx = sc.getContext('2d', { willReadFrequently: true });
+        sx.globalCompositeOperation = 'source-over';
+        sx.clearRect(0, 0, W, H);
+        sx.globalCompositeOperation = 'lighten';
+        if (c.implode <= 0) {
+          // Primero el mundo: las estrellas y los astros se estiran y giran al caer; el agujero
+          // negro sigue intacto, y su sombra tapa lo que llega a ella
+          paintStars(sx, s.shared.sky, s.size);
+          st.scenes.forEach((scene, i) => {
+            if (every[i] && scene.order !== 0) drawLayer(sx, scene, i, false);
+          });
+          const reach = Math.hypot(Math.max(fx, W - fx), Math.max(fy, H - fy));
+          st.infall.apply(sx, W, H, fx, fy, c.pull * reach * 1.06, 1.7 * c.pull);
+          ctx.drawImage(sc, 0, 0);
+          if (hole) {
+            ctx.fillStyle = '#000';
+            ctx.beginPath();
+            ctx.arc(fx, fy, hole.r * H * 0.96, 0, Math.PI * 2);
+            ctx.fill();
+          }
+          ctx.globalCompositeOperation = 'lighten';
+          st.scenes.forEach((scene, i) => {
+            if (every[i] && scene.order === 0) drawLayer(ctx, scene, i, false);
+          });
+        } else {
+          // Después el propio agujero negro: su disco cae hacia el centro hasta que no queda nada
+          st.scenes.forEach((scene, i) => {
+            if (every[i] && scene.order === 0) drawLayer(sx, scene, i, false);
+          });
+          st.infall.apply(sx, W, H, fx, fy, c.implode * H * 0.98, 2.6 * c.implode);
+          ctx.drawImage(sc, 0, 0);
+        }
+      } else {
+        ctx.globalCompositeOperation = 'lighten';
+        st.scenes.forEach((scene, i) => {
+          if (every[i]) drawLayer(ctx, scene, i, true);
+        });
       }
+
+      // La cámara vibra mientras todo cae: más cuanto más avanza la absorción
+      const shake = c && animate ? c.shake : 0;
+      if (shake > 0.01) {
+        const amp = SHAKE_PX * shake;
+        const dx = (Math.sin(now * 0.071) * 0.5 + (Math.random() - 0.5)) * amp;
+        const dy = (Math.cos(now * 0.093) * 0.5 + (Math.random() - 0.5)) * amp;
+        cv.style.transform = `translate(${dx.toFixed(1)}px, ${dy.toFixed(1)}px)`;
+        st.shaking = true;
+      } else if (st.shaking) {
+        cv.style.transform = '';
+        st.shaking = false;
+      }
+
+      // Destello con el que termina el colapso
+      if (c && c.flash > 0 && animate) drawFlash(ctx, fx, fy, W, H, c.flash);
       // Total de caracteres en pantalla en este fotograma (lo muestra la telemetría)
       s.shared.letters = letters;
     };
@@ -388,7 +525,7 @@ export default function Journey({ stops, navExtra, children }) {
       st.anim = null;
       st.flight = null;
       st.queue = [];
-      st.touring = false;
+      st.cine = null;
       // Un gesto durante el colapso no lo deja a medias: salta a cuando la página vuelve a nacer
       if (st.collapse && performance.now() - st.collapse.t0 < REBIRTH_AT) st.collapse.t0 = performance.now() - REBIRTH_AT;
     };

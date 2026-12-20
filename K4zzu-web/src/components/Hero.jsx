@@ -12,6 +12,7 @@ import { PROFILE } from '../data/content.js';
 import Typewriter from './Typewriter.jsx';
 import Telemetry from './Telemetry.jsx';
 import { well } from '../lib/gravityWell.js';
+import { createFlyover } from '../lib/flyover.js';
 import './Hero.css';
 
 // Semiancho del disco de acreción ya abierto, en unidades del alto de la escena (ROUT · zoom final)
@@ -61,6 +62,7 @@ export default function Hero() {
   );
   const voyage = useMemo(() => createVoyage(), []);
   const stars = useMemo(() => createStarfield(), []);
+  const flyover = useMemo(() => createFlyover(), []);
   const spot = useRef({}).current;
   // Colapso (ver collapse.js): posición hundida de cada astro, y si ya se relanzó la portada
   const sunk = useRef([0, 0, 0]).current;
@@ -87,6 +89,12 @@ export default function Hero() {
       // reciben `systemSeen` / `worldSeen` / `planetSeen`: dónde y a qué tamaño los ve la cámara del viaje.
       // Órbita pedida arrastrando: la cámara la sigue con un pequeño retardo, para que el giro sea
       // fluido. Los viajes salen de la portada (y vuelven a ella) tal como quedó orbitada.
+      // Recorrido completo: la cámara vuela libre (flyover.js), desde donde estuviera
+      const flying = journeyState.cine >= 0;
+      const cam = voyage.cam;
+      const takeoff = flying && !flyover.ready ? { pos: cam.pos, f: cam.f, ox: cam.ox, oy: cam.oy } : null;
+      // Durante el recorrido y el colapso la portada está sin orbitar
+      if (flying || journeyState.collapse) orbit.yaw = orbit.pitch = orbit.yawNow = orbit.pitchNow = 0;
       const follow = animate ? 1 - Math.exp(-dt / 0.12) : 1;
       orbit.yawNow += (orbit.yaw - orbit.yawNow) * follow;
       orbit.pitchNow += (orbit.pitch - orbit.pitchNow) * follow;
@@ -97,10 +105,18 @@ export default function Hero() {
         screens: [shared.sys || ORIGIN, shared.world || ORIGIN, shared.planet || ORIGIN],
         orbit: { yaw: orbit.yawNow, pitch: orbit.pitchNow },
       });
+      // Desde arriba los astros se verían diminutos: el vuelo dice cuánto agrandarlos
+      let boost = 1;
+      if (flying) {
+        if (takeoff) flyover.start(takeoff, voyage.home(), voyage.targets, aspect);
+        boost = flyover.at(journeyState.cine, voyage).boost;
+      } else if (flyover.ready) {
+        flyover.reset();
+      }
       // En la portada, los demás astros no se muestran hasta que la cámara se mueve: al emprender
       // el viaje o al orbitar
       const orbited = Math.abs(orbit.yawNow) + Math.abs(orbit.pitchNow);
-      shared.reveal = Math.max(smooth(clamp01((p - 0.02) / 0.18)), smooth(clamp01((orbited - 0.03) / 0.25)));
+      shared.reveal = flying ? 1 : Math.max(smooth(clamp01((p - 0.02) / 0.18)), smooth(clamp01((orbited - 0.03) / 0.25)));
       // Balanceo con el ratón / la inclinación: va antes de proyectar para que todo se mueva a la vez
       sway.update(dt, !animate);
       voyage.dolly({ x: sway.x * SWAY.x, y: sway.y * SWAY.y, z: 0 });
@@ -112,7 +128,7 @@ export default function Hero() {
         const target = voyage.targets[i + 1];
         const seen = (shared[seenKeys[i]] ??= {});
         // Cuánto ha caído este astro: el primero sale antes; todos llegan antes que las últimas estrellas
-        const fall = collapse && !collapse.over ? clamp01((collapse.sink * 1.5 - 0.06 * i) / 0.8) : 0;
+        const fall = collapse && !collapse.over ? clamp01(collapse.sink * 1.25 - 0.08 * i) : 0;
         if (fall > 0) {
           const k = 1 - fall;
           sunk[0] = target[0] * k;
@@ -125,14 +141,17 @@ export default function Hero() {
           seen.depth = Math.min(seen.depth, 0.3 + 0.6 * clamp01(k / 0.3));
         } else {
           voyage.project(target, seen);
+          seen.scale *= boost;
         }
       }
       // Mientras caen se ven aunque la cámara no se haya movido; después ya no queda ninguno
-      if (collapse) shared.reveal = collapse.over ? 0 : Math.max(shared.reveal, smooth(clamp01(collapse.sink / 0.1)));
+      if (collapse) shared.reveal = collapse.over ? 0 : Math.max(shared.reveal, smooth(clamp01(collapse.sink / 0.05)));
       if (shared.dolly) voyage.dolly(shared.dolly);
-      // El cielo lo pinta la capa de más arriba que esté en pantalla (ver Journey); si es ésta, aquí
-      shared.stars = stars.project(voyage.cam, size, now / 1000, collapse && !collapse.over ? collapse.stars : 0, collapse ? collapse.gain : 1);
-      layer.opts.stars = (shared.topOrder ?? 0) <= 0 ? shared.stars : false;
+      // El cielo lo pinta la capa de más arriba que esté en pantalla (ver Journey); si es ésta, aquí.
+      // Mientras el agujero negro se traga el mundo lo pinta Journey, para poder deformarlo
+      shared.sky = stars.project(voyage.cam, size, now / 1000, collapse ? collapse.gain : 1);
+      shared.stars = collapse && !collapse.over ? false : shared.sky;
+      layer.opts.stars = ((shared.topOrder ?? 0) <= 0 && shared.stars) || false;
 
       // Si el agujero negro queda detrás de la cámara (o casi), no se dibuja
       const holeSeen = voyage.project(BLACK_HOLE, spot);
@@ -153,7 +172,8 @@ export default function Hero() {
       }
       const eaten = Boolean(collapse) && !rebirth.done;
       const gone = eaten && collapse.over;
-      const scale = holeSeen.scale * (eaten ? Math.max(0.01, collapse.hole) : 1);
+      // Mientras traga engorda un poco
+      const scale = holeSeen.scale * boost * (eaten && !gone ? 1 + 0.12 * collapse.pull : 1);
       // Dónde dibuja Journey el destello
       (shared.flashAt ??= { x: 0, y: 0 }).x = x;
       shared.flashAt.y = y;
@@ -168,14 +188,15 @@ export default function Hero() {
       // para no competir con el primer plano
       const near = shared.near || 0;
       const zooming = near > 0.001;
-      view.dim = behind || gone ? 1 : near;
+      // Al reaparecer tras el colapso vuelve poco a poco, sin saltos
+      view.dim = behind || gone ? 1 : Math.max(near, collapse && rebirth.done ? 1 - collapse.back : 0);
       view.scale = behind ? 0.01 : scale;
       view.x = x;
       view.y = y;
       // Del canvas sólo queda el contador de arriba a la derecha; el resto lo muestra <Telemetry>
       view.compactHud = true;
       // En pantallas estrechas el contador del canvas chocaría con el menú
-      layer.opts.showHud = p < 0.02 && rect.width >= 600 && !eaten;
+      layer.opts.showHud = p < 0.02 && rect.width >= 600 && !collapse && !flying;
 
       // Al subir o bajar la cámara, el disco se ve más de frente o más de canto
       view.inc = Math.abs(Math.sin(DISC_ELEVATION + orbit.pitchNow)) - Math.sin(DISC_ELEVATION);
@@ -196,7 +217,7 @@ export default function Hero() {
 
       // En la portada, el agujero negro atrae al cursor cuando el ratón lleva un rato quieto
       // (ver CustomCursor.jsx)
-      well.active = journeyState.animate && p < 0.02 && !behind && !collapse;
+      well.active = journeyState.animate && p < 0.02 && !behind && !collapse && !flying;
       well.x = orbit.cx;
       well.y = orbit.cy;
       well.r = SHADOW_RADIUS * scale * rect.height;
@@ -222,12 +243,11 @@ export default function Hero() {
 
       const root = rootRef.current;
       if (root) {
-        // En el colapso el texto también cae hacia el agujero negro
-        const ui = eaten ? collapse.ui : 1;
+        // Durante el recorrido completo y el colapso el texto se va, y al final vuelve poco a poco
+        const ui = journeyState.ui;
         const away = p > 0.2 || ui < 0.02;
         root.style.opacity = ((1 - smooth(clamp01(p / 0.2))) * ui).toFixed(3);
-        root.style.transformOrigin = `${(orbit.cx - rect.left).toFixed(0)}px ${(orbit.cy - rect.top).toFixed(0)}px`;
-        root.style.transform = ui < 1 ? `scale(${(0.25 + 0.75 * ui).toFixed(3)})` : `translateY(${(-80 * p).toFixed(1)}px)`;
+        root.style.transform = `translateY(${(-80 * p).toFixed(1)}px)`;
         root.style.visibility = away ? 'hidden' : 'visible';
         root.inert = away;
       }

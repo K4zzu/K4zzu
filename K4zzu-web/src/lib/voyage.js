@@ -206,6 +206,20 @@ export function createVoyage() {
       return voyage;
     },
 
+    /** Encuadre de la portada (sin orbitar): { pos, ax, at, target }. Existe tras el primer update. */
+    home() {
+      return stops && stops[0];
+    },
+
+    /** Coloca la cámara en `pos` mirando a `look`, que cae en el punto de pantalla (ox, oy). */
+    pose(pos, look, ox = 0, oy = 0) {
+      cam.pos = pos;
+      Object.assign(cam, axes(unit(sub(look, pos))));
+      cam.ox = ox;
+      cam.oy = oy;
+      return voyage;
+    },
+
     /** Distancia de la cámara a un punto del mundo. */
     distanceTo(point) {
       return Math.hypot(...sub(point, cam.pos));
