@@ -57,6 +57,18 @@ el scroll a medio tramo, la cámara completa el viaje.
   como se llegue a cada parada. Un enlace con `#…` abre esa parada; al recargar se vuelve a la portada.
 - Con «reducir movimiento» activado no hay viaje ni balanceo: la escena salta de parada en parada.
 
+## Móvil
+
+La experiencia es la misma que en escritorio, con la maquetación adaptada:
+
+- En vertical, cada parada apila título, astro y contenido. El sistema de proyectos se ve más desde
+  arriba (órbitas casi redondas) para aprovechar el alto de la pantalla.
+- En horizontal (pantallas de menos de 520 px de alto) los títulos se reducen y la parada de
+  contacto se compacta para que quepan la terminal y el pie.
+- Los enlaces del menú y los botones tienen una zona táctil del tamaño de un dedo, aunque el texto
+  sea pequeño.
+- La telemetría y el cursor que cae al agujero negro sólo existen con ratón y pantalla ancha.
+
 ## Contenido e idiomas
 
 - `src/data/content.js`: proyectos, «sobre mí», redes y saludos. Los textos van en inglés y español
