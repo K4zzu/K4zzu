@@ -245,7 +245,7 @@ export default function Contact({ onSelectProject }) {
         />
         <footer className="site-footer">
           <span className="site-footer__sign">K4zzu · <Clock /></span>
-          <span>© {year} Juan Manuel · {t.contact.footer}</span>
+          <span>© {year} Juan Manuel (K4zzu) · {t.contact.footer}</span>
         </footer>
       </div>
       </div>
