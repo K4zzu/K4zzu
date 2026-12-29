@@ -87,6 +87,21 @@ export const PROJECTS = [
     },
     stack: ['React 19', 'Vite', 'Canvas', 'jsQR', 'Vitest'],
   },
+  {
+    id: 'artpassport',
+    name: 'Art-passport',
+    astro: { en: 'Mars', es: 'Marte' },
+    sub: { en: 'A 3D souvenir passport to colour by numbers', es: 'Pasaporte de recuerdo en 3D para colorear por números' },
+    live: 'https://k4zzu.github.io/Art-passport-web/',
+    repo: 'https://github.com/K4zzu/Art-passport-web',
+    preview: 'artpassport.webp',
+    role: null,
+    desc: {
+      en: 'A souvenir passport in 3D with twelve plates of Colombian wildlife and plants: pick a species, colour it by numbers and earn its stamp. It works on phone and desktop, installs as an app and opens offline; progress travels in a QR link, with no server.',
+      es: 'Un pasaporte de recuerdo en 3D con doce láminas de fauna y flora de Colombia: eliges una especie, la coloreas por números y recibes su sello. Funciona en celular y computador, se instala como app y abre sin conexión; el avance viaja en un enlace QR, sin servidor.',
+    },
+    stack: ['React', 'Vite', 'three.js', 'Canvas', 'PWA'],
+  },
 ];
 
 // «Sobre mí»: textos tomados del README de perfil de GitHub

@@ -63,14 +63,18 @@ export function createSystemRenderer(cv, opts) {
   const ICE = [[70, 70, 78], [122, 122, 130], [176, 176, 184], [222, 222, 226], [250, 250, 248]];
   const CASS = [[62, 30, 22], [112, 58, 38], [152, 86, 58], [188, 120, 86], [218, 160, 124]];
   const NEP = [[22, 40, 112], [36, 78, 178], [62, 126, 226], [122, 182, 246], [222, 240, 255]];
-  const BASE = [MOON, JUP, SAT, ICE, NEP];
+  const MARS = [[84, 28, 18], [148, 54, 30], [200, 88, 46], [230, 134, 82], [248, 196, 152]];
+  const BASE = [MOON, JUP, SAT, ICE, NEP, MARS];
   let frame = 0, lastF = -9, lastBurst, PH = 0, PAL = COOL;
   // one real body per project, same shader small (in orbit) and large (focused):
   // 0 the Moon (near side: maria, Tycho and its rays, Copernicus) · 1 Jupiter (belts, zones, Great Red Spot)
   // 2 Saturn (C, B and A rings, Cassini division, Encke gap) · 3 Iapetus (two-tone moon: dark reddish Cassini Regio, bright ice, equatorial ridge)
   // 4 Neptune (deep blue, faint bands, Great Dark Spot with its bright companion cloud, white cirrus streaks)
+  // 5 Mars (rust globe turning: dark Syrtis Major and Acidalia, the southern maria, Valles Marineris, bright Hellas, polar caps)
   const MARIA = [[-0.3, -0.45, 0.28, 0.22], [0.15, -0.42, 0.17, 0.16], [0.33, -0.12, 0.22, 0.17], [0.68, -0.35, 0.12, 0.1], [0.6, 0.12, 0.13, 0.18], [0.38, 0.28, 0.09, 0.09], [-0.6, 0, 0.25, 0.45], [-0.18, 0.35, 0.16, 0.13], [-0.48, 0.42, 0.09, 0.08], [0, -0.74, 0.36, 0.06]];
   const g2 = (v, c, w) => { const q = (v - c) / w; return exp(-q * q); };
+  // angle wrapped to [-pi, pi]
+  const wrap = (a) => a - 6.2832 * floor((a + 3.1416) / 6.2832);
   const shade = (kind, dx, dy, R, Lx, Ly, Lz, t) => {
     const nx = dx / R, ny = dy / R, r2 = nx * nx + ny * ny; let h = 0;
     if (r2 < 1) {
@@ -121,6 +125,27 @@ export function createSystemRenderer(cv, opts) {
         if (gq < 1.4) pat *= 0.45 + 0.55 * ss(0.5, 1.4, gq);
         pat += 0.6 * g2(lat, 0.48, 0.035) * g2(lon, -0.2, 0.3);
         pat += 0.45 * g2(lat, -0.36 + 0.05 * sin(lon * 4), 0.03) * max(0, sin(lon * 3 + t * 0.25));
+      } else if (kind === 5) {
+        // Mars: thin atmosphere -> fairly hard terminator; the globe turns, so its dark markings drift across the face
+        PAL = MARS; lit = 0.04 + 0.96 * pow(diff, 0.7); rim = 0.1 * pow(1 - z, 3) * diff;
+        const py = ny, cl = sqrt(max(0, 1 - py * py)), lon = atan2(nx, z) + t * 0.2;
+        PH = lon * 3 + py * 2;
+        pat = 0.92 + 0.06 * sin(lon * 7 + py * 9) * sin(py * 13 - lon * 3);
+        // the chain of southern maria (Cimmerium, Sirenum, Erythraeum)
+        pat -= 0.34 * g2(py, 0.3 + 0.08 * sin(lon * 2), 0.13) * (0.6 + 0.4 * sin(lon * 3 + 1));
+        // Syrtis Major (dark wedge across the equator) and Acidalia (dark, far north)
+        let a = wrap(lon - 1.2) * cl / 0.2, b = (py + 0.1) / 0.3, q = a * a + b * b;
+        if (q < 1) pat *= 0.5 + 0.5 * ss(0.25, 1, q);
+        a = wrap(lon + 2) * cl / 0.3; b = (py + 0.58) / 0.17; q = a * a + b * b;
+        if (q < 1) pat *= 0.55 + 0.45 * ss(0.25, 1, q);
+        // Valles Marineris: a thin dark scar just south of the equator
+        a = wrap(lon + 1.1);
+        if (abs(a) < 0.55 && abs(py - 0.1 - 0.06 * a) < 0.028) pat *= 0.6;
+        // Hellas: the bright basin south of Syrtis
+        a = wrap(lon - 1.1) * cl / 0.2; b = (py - 0.6) / 0.13; q = a * a + b * b;
+        if (q < 1) pat = max(pat, 1.08 - 0.15 * q);
+        // polar caps: the northern one larger, with a ragged edge
+        if (py < -0.86 + 0.03 * sin(lon * 5) || py > 0.93 + 0.02 * sin(lon * 4)) { PAL = ICE; pat = 1.15; }
       }
       h = min(1, lit * pat + rim);
     }

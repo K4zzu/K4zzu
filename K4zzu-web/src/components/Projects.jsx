@@ -10,8 +10,8 @@ import './Projects.css';
 
 // Un astro por proyecto, en el mismo orden que PROJECTS (y que `kind` en renderers/system.js):
 // tamaño relativo en órbita y al acercarse la cámara. Al añadir un proyecto hay que añadir aquí su astro.
-const PLANET_R = [0.075, 0.12, 0.07, 0.07, 0.09];
-const FOCUS_SCALE = [1, 1, 0.55, 0.85, 0.95];
+const PLANET_R = [0.075, 0.12, 0.07, 0.07, 0.09, 0.08];
+const FOCUS_SCALE = [1, 1, 0.55, 0.85, 0.95, 0.95];
 // Órbitas repartidas por igual: radios de 0.56 a 1 y ángulos iniciales equidistantes
 const ORBITS = PROJECTS.map((_, i) => ({
   k: 0.56 + (0.44 * i) / (PROJECTS.length - 1),

@@ -74,6 +74,10 @@ La experiencia es la misma que en escritorio, con la maquetación adaptada:
 - `src/data/content.js`: proyectos, «sobre mí», redes y saludos. Los textos van en inglés y español
   (`{ en, es }`). Cada proyecto admite `preview` (captura en `public/previews/`) y `role` (tu papel);
   si `role` está vacío no se muestra.
+- Añadir un proyecto: además de su entrada en `content.js`, necesita un astro propio (tamaños en
+  `PLANET_R` y `FOCUS_SCALE` de `Projects.jsx`, y su dibujo como un `kind` más en
+  `src/lib/renderers/system.js`) y una línea en `public/llms.txt`. Hoy son seis: la Luna, Júpiter,
+  Saturno, Jápeto, Neptuno y Marte.
 - `src/i18n/strings.js`: textos de la interfaz en los dos idiomas.
 - El HTML pre-renderizado está en inglés. Al cargar se usa el idioma elegido antes o, si no hay
   elección, español cuando el navegador está en español. El botón EN / ES del menú lo cambia.
